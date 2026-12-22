@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- Pages no longer slide sideways. On tablets and in narrow windows the tabs at the top were wider than the screen, and on phones a long device name could do the same.
+- The family list and the search box on the Planner keep working when the screen changes height, for example because a keyboard opens or closes. Before, your choice could be ignored and the cursor could jump.
+- When you add or edit a crop, its plant family is a list with every family in it. Before, it often showed only the current one.
+- An iPhone no longer zooms in when you tap a field.
+
 ## 1.1.0
 
 New
