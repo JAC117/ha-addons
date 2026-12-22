@@ -6,6 +6,7 @@ A unified repository for custom Home Assistant add-ons.
 
 - **[Steak Timer](steak_timer/)** — Step-by-step steak timer and cooking guide in your sidebar (v1.0.0)
 - **[Garden Manager](garden_manager/)** — Plan raised beds, track watering and feeding, and know what to plant in Perth (v1.1.0)
+- **[PepiLog](peptilog/)** — Privacy-first peptide protocol tracker, reconstitution calculator, cold storage inventory, and injection site rotation (v2.5.1). Moving from the old `JAC117/peptilog` repository? See [Moving from the old PepiLog repository](peptilog/DOCS.md#moving-from-the-old-pepilog-repository) so you don't lose your data.
 
 ## Adding This Repository to Home Assistant
 
@@ -26,6 +27,10 @@ ha-addons/
 ├── repository.yaml
 ├── README.md
 ├── garden_manager/
+│   ├── config.yaml
+│   ├── Dockerfile
+│   └── ...
+├── peptilog/
 │   ├── config.yaml
 │   ├── Dockerfile
 │   └── ...
