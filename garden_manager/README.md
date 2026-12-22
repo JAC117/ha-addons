@@ -1,0 +1,116 @@
+# Garden Manager
+
+A Home Assistant app (formerly called an add-on) for planning and running a vegetable garden. It opens in the Home Assistant sidebar and stores everything on your own machine.
+
+- **Dashboard:** feeds that are due, zones that are watering, dry beds, hot days ahead, crops nearly ready to pick, what to plant this month, and one activity log.
+- **Beds:** a to-scale plan of each bed on a 10 cm grid. Click to place a plant or drag to plant a row. Good and poor neighbours are marked as you go, and so is planting the same family in the same spot too soon. Click an empty spot to see which crops fit there.
+- **Watering:** link beds to `switch`, `valve` or `script` entities, water for a set time, log hand watering, show when a rain sensor says to skip, and see which beds are dry from soil moisture sensors.
+- **Feeding:** repeating schedules with dose rates and a dilution calculator.
+- **Harvest:** what you've picked, added up for each crop, bed and season.
+- **Reminders:** a daily message with what there is to do, and a warning on the evening before a hot day.
+- **Planner:** sowing, transplanting and harvest months for 40 crops in Perth, Western Australia. Edit them or add your own.
+
+## Install
+
+You need Home Assistant OS, because only it can run apps.
+
+1. Install the **Samba share** or **Terminal & SSH** app so you can copy files to Home Assistant.
+2. Copy the whole `garden_manager` folder into the local apps folder:
+   - Samba: the `local_apps` share. Older versions call it `addons`.
+   - SSH: `/addons/garden_manager`. If there is no `/addons` folder, look for `/local_apps`.
+3. In Home Assistant, go to **Settings > Apps**, open the app store, and choose **Check for updates** from the menu. On versions before 2026.2 this is **Settings > Add-ons**.
+4. Open **Garden Manager** under **Local apps** and select **Install**. The first build takes a few minutes.
+5. Select **Start**, then turn on **Show in sidebar**.
+
+### First steps
+
+1. On **Beds**, select **Add bed** and enter its size. Choose a crop from the list, then click the bed to plant it. For something that is already growing, set **Date planted** first.
+2. On **Watering**, select the link button beside a bed to connect its valve, rain sensor or soil moisture sensor. A bed works without any of them.
+3. On **Feeding**, select **Add schedule** for each product you use.
+4. On the dashboard, select **Reminders** to choose what you want to be told, and when.
+
+### Update
+
+1. Make a backup in Home Assistant. An older version can't open a garden that a newer one has used, so without a backup you can't go back.
+2. Copy the new `garden_manager` folder over the old one.
+3. Choose **Check for updates** in the app store again, open Garden Manager and select **Update**. Your garden is kept.
+
+[CHANGELOG.md](CHANGELOG.md) lists what changed. If you edit the files yourself, raise `version` in `config.yaml` so that Home Assistant sees an update.
+
+## Options
+
+Set these in the app's **Configuration** tab, then restart it.
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `climate_zone` | `au_wa_perth` | Which crop calendar to load. Perth is the only one supplied. |
+| `notification_service` | empty | Where reminders go, for example `notify.mobile_app_phone`. Without it, nothing can be sent. |
+| `default_unit` | `metric` | `metric` or `imperial`. Changes display and entry only. The grid stays at 10 cm. |
+
+Everything else is set in Garden Manager itself.
+
+## Reminders and heat warnings
+
+Select **Reminders** on the dashboard to set them up. Both are off to begin with. To get messages you also need `notification_service`.
+
+- **Every day**, at the time you choose, you get the feeds that are due, crops that have become ready and beds with dry soil. A crop is mentioned once, on the first reminder after it becomes ready. On days with nothing to do you get no message.
+- **Before a hot day** you get a warning on the evening before, with the plants to look after first: crops that like shade, and anything planted in the past three weeks. You choose how hot counts as hot. The forecast comes from a weather service that you have set up in Home Assistant. Hot days in the next three days also show on the dashboard.
+- If Home Assistant is down at that moment, Garden Manager keeps trying for up to three hours. If a reminder can't be sent, the dashboard says why.
+
+**Send what's due now** on the Feeding page sends the daily message at once, with every crop that is ready.
+
+## How watering works
+
+- **Water now** on a switch or valve always has a time limit, up to 180 minutes. The end time is saved before the water is turned on, so Garden Manager still turns it off after a crash or restart.
+- A run only counts as finished once the device reports that it's off. Until then Garden Manager keeps trying: every 5 seconds for the first minute, then once a minute. If the device is offline or doesn't confirm, the Watering page says so. A device that never reports its state is told to turn off for two minutes, and the log notes that it didn't confirm.
+- Stopping, updating or backing up the app turns off any water it turned on. If a device can't be reached at that moment, Garden Manager tries again when it next starts.
+- A script runs for as long as it was written to, and turns its own water off. There is no **Turn off** button for scripts, because stopping one halfway could leave its tap open.
+- **Nothing can turn off a device that is offline, or while the whole machine is off.** For real protection against flooding, also set a maximum run time on the valve or controller itself.
+- Link the device's own entity where you can. A template or group that still says "off" while the device behind it is offline hides the problem from Garden Manager.
+- The rain sensor is for information. It doesn't stop your own automations.
+- Soil moisture sensors are for information too. They mark dry beds, but never start the water. Sensors differ a lot, so set the limit for each bed: about half of what the sensor reads the day after a thorough watering is a good start.
+- Irrigation that Home Assistant runs by itself is copied into the activity log every 5 minutes. The first sync goes back 7 days.
+
+## Crop rotation and suggestions
+
+- Plants that grew in a bed for two weeks or more are listed on its page once you remove them. Add what grew there earlier with **Add an earlier crop**.
+- When you choose a crop, the places where the same family grew recently are shaded, and planting there gives a warning. It never stops you. The usual advice is to wait three years or more. You can change that on the bed page.
+- Suggestions for an empty spot include only crops to sow or plant this month that have enough room. Good neighbours come first. Crops with a poor neighbour, too little sun or the same family before them come last, with the reason.
+
+## Data and access
+
+- The database is `/data/garden.db`. Home Assistant backups include it, and the app stops for a few seconds while one is made.
+- The page can only be reached through Home Assistant, which handles sign-in. By default only administrators see it in the sidebar.
+- No outside services are used. The page loads no fonts, scripts or styles from the internet.
+
+## About the crop data
+
+The months in `app/crops_au_wa.json` were compiled from published Perth planting calendars, which don't always agree, and from general growing guides. Treat them as a starting point and adjust them to your garden. Companion planting is mostly tradition rather than settled science.
+
+`days_to_maturity` counts from sowing seed. For seedlings, Garden Manager takes off the crop's usual seedling age when it estimates a harvest.
+
+## Run it on a desktop
+
+You need Python 3.12 or newer.
+
+```bash
+cd garden_manager
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8099
+```
+
+Open <http://127.0.0.1:8099>. Without a `SUPERVISOR_TOKEN` it runs in demo mode with made-up devices and saves to `./garden.db`. API documentation is at `/api/docs`.
+
+| Variable | Purpose |
+| --- | --- |
+| `GARDEN_DB_PATH` | Use a different database file. |
+| `GARDEN_OPTIONS_PATH` | Read options from a different JSON file. |
+| `SUPERVISOR_TOKEN` and `HA_API_URL` | Connect to a real Home Assistant with a long-lived access token, for example `HA_API_URL=http://homeassistant.local:8123/api`. |
+
+To run the tests, from the repository root:
+
+```bash
+pip install -r garden_manager/requirements.txt pytest
+pytest tests
+```

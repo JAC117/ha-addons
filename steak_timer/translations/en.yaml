@@ -1,0 +1,22 @@
+configuration:
+  notify_service:
+    name: Phone notifications
+    description: >-
+      A notify action for step alerts, for example notify.mobile_app_your_phone.
+      Leave empty for no notifications.
+  probe_entity:
+    name: Meat probe
+    description: >-
+      A temperature sensor in the steak, for example sensor.meater_probe_temperature.
+      The timer moves on as soon as it reaches the target, and waits if time is up first.
+  tts_entity:
+    name: Text-to-speech
+    description: >-
+      A text-to-speech entity, for example tts.google_translate_en_com.
+      Set this and Speaker to have each step read out.
+  speaker:
+    name: Speaker
+    description: A media player to read steps out on, for example media_player.kitchen.
+  temperature_unit:
+    name: Temperature unit
+    description: Auto follows your Home Assistant settings.

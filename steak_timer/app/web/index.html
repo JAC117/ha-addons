@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#263130">
+<title>Steak Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23263130'/%3E%3Crect x='8' y='22' width='48' height='22' rx='9' fill='%233e2216'/%3E%3Crect x='11' y='25' width='42' height='16' rx='7' fill='%23d24b5a'/%3E%3C/svg%3E">
+<style>
+:root {
+  --slate: #263130;
+  --slate-2: #2e3a38;
+  --slate-3: #3a4845;
+  --chalk: #edebe4;
+  --chalk-2: #b3bbb6;
+  --chalk-3: #7f8a85;
+  --rule: rgba(237, 235, 228, 0.16);
+  --ember: #f2a541;
+  --ember-ink: #2a1a08;
+  --display: "Big Shoulders Display", "Oswald", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --body: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--slate);
+  color: var(--chalk);
+  font: 400 1.0625rem/1.5 var(--body);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--ember); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ---------- top bar ---------- */
+.top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  max-width: 1180px; margin: 0 auto; padding: 14px 20px 6px;
+}
+.top h1 { font: 700 1.5rem/1 var(--display); margin: 0; letter-spacing: 0.01em; white-space: nowrap; }
+.top .tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.pill {
+  border: 1px solid var(--rule); border-radius: 999px; background: none;
+  padding: 5px 11px; font-size: 0.8125rem; color: var(--chalk-2); white-space: nowrap;
+}
+button.pill { cursor: pointer; }
+button.pill[aria-pressed="true"] { color: var(--chalk); border-color: var(--chalk-3); }
+.pill.warn { color: var(--ember); border-color: var(--ember); }
+
+/* ---------- layout ---------- */
+main {
+  max-width: 1180px; margin: 0 auto; padding: 0 20px 48px;
+  display: grid; gap: 8px 56px; grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .left { position: sticky; top: 0; }
+}
+
+/* ---------- hero: the steak ---------- */
+.hero { padding: 8px 0 4px; }
+.hero .kicker { color: var(--chalk-2); font-size: 0.9375rem; margin: 0; min-height: 1.4em; }
+.hero h2 {
+  font: 800 clamp(2rem, 9vw, 2.75rem)/1 var(--display);
+  margin: 2px 0 8px; letter-spacing: 0.005em;
+}
+#steak { display: block; width: 100%; height: auto; max-height: 190px; margin: 4px 0 2px; }
+.temps { display: flex; gap: 28px; margin: 6px 0 0; }
+.temps div { display: grid; }
+.temps dt { color: var(--chalk-2); font-size: 0.875rem; }
+.temps dd { margin: 0; font: 700 1.75rem/1.1 var(--display); }
+
+.clock {
+  font: 800 clamp(5.5rem, 27vw, 10rem)/0.9 var(--display);
+  margin: 2px 0 6px; display: flex; align-items: baseline; color: var(--chalk);
+}
+.clock .d { display: inline-block; width: 0.56em; text-align: center; }
+.clock .c { display: inline-block; width: 0.26em; text-align: center; }
+.clock.soon { color: var(--ember); }
+.clock.paused { color: var(--chalk-3); }
+.clock.probe { font-size: clamp(3.5rem, 16vw, 6rem); }
+.instruction { font-size: 1.3125rem; line-height: 1.4; margin: 0 0 6px; max-width: 34ch; }
+.then { color: var(--chalk-2); margin: 0; }
+.then b { color: var(--chalk); font-weight: 600; }
+
+.probe-bar { margin-top: 14px; }
+.probe-bar .row { display: flex; justify-content: space-between; color: var(--chalk-2); font-size: 0.9375rem; }
+.probe-bar .row b { color: var(--chalk); font-weight: 600; }
+.probe-bar .track { height: 6px; border-radius: 3px; background: var(--slate-3); margin-top: 6px; overflow: hidden; }
+.probe-bar .fill { height: 100%; width: 0; background: var(--ember); transition: width 0.6s ease; }
+
+/* ---------- controls ---------- */
+.group { border-top: 1px solid var(--rule); padding: 14px 0 16px; }
+.group > .label { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 10px; }
+.group > .label span:first-child { font-weight: 600; }
+.group > .label .hint { color: var(--chalk-2); font-size: 0.9375rem; text-align: right; }
+
+#setup { container-type: inline-size; }
+.opts { display: grid; gap: 8px; }
+.opts.cuts { grid-auto-flow: column; grid-auto-columns: minmax(132px, 1fr); overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; margin: 0 -20px; padding-left: 20px; padding-right: 20px; scrollbar-width: none; }
+.opts.cuts::-webkit-scrollbar { display: none; }
+@media (min-width: 900px) { .opts.cuts { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); overflow: visible; margin: 0; padding: 0; } }
+.opts.doneness { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.opts.methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.opts.flip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 640px) {
+  .opts.doneness { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .opts.methods { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.opt {
+  text-align: left; cursor: pointer; scroll-snap-align: start;
+  background: var(--slate-2); border: 1px solid transparent; border-radius: 10px;
+  padding: 10px 12px; min-height: 48px; display: grid; align-content: start; gap: 1px;
+}
+.opt small { color: var(--chalk-2); font-size: 0.8125rem; line-height: 1.3; }
+.opt[aria-checked="true"] { background: var(--slate-3); border-color: var(--chalk); }
+.opt.meh { color: var(--chalk-3); }
+.opt.meh small { color: var(--chalk-3); }
+.opt .sw { width: 100%; height: 22px; border-radius: 5px; margin-bottom: 7px; box-shadow: inset 0 0 0 3px rgba(62, 34, 22, 0.9); }
+.method-note { color: var(--chalk-2); font-size: 0.9375rem; margin: 10px 0 0; max-width: 60ch; }
+
+.thick { display: flex; align-items: center; gap: 16px; }
+.thick output { font: 800 2.25rem/1 var(--display); min-width: 3.6ch; }
+.thick output small { font: 500 1rem var(--body); color: var(--chalk-2); margin-left: 2px; }
+input[type="range"] { flex: 1; accent-color: var(--ember); height: 32px; }
+
+.warnings { margin: 4px 0 14px; padding: 0; list-style: none; }
+.warnings li { border-left: 3px solid var(--ember); padding: 4px 0 4px 12px; margin: 8px 0; color: var(--chalk); }
+
+.go {
+  width: 100%; border: 0; border-radius: 16px; cursor: pointer;
+  background: var(--ember); color: var(--ember-ink);
+  padding: 14px 20px; display: grid; justify-items: start; text-align: left;
+}
+.go b { font: 800 1.875rem/1 var(--display); letter-spacing: 0.01em; }
+.go span { font-weight: 500; opacity: 0.85; }
+.go:active { transform: translateY(1px); }
+
+.actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 18px; }
+.act {
+  border: 1px solid var(--chalk-3); background: none; border-radius: 12px; cursor: pointer;
+  padding: 14px 8px; font-weight: 600; min-height: 56px;
+}
+.act.primary { background: var(--chalk); color: var(--slate); border-color: var(--chalk); }
+.act.armed { border-color: var(--ember); color: var(--ember); }
+
+/* ---------- guide ---------- */
+.guide h3 { font: 700 1.5rem/1.1 var(--display); margin: 26px 0 10px; letter-spacing: 0.01em; }
+.guide > :first-child { margin-top: 10px; }
+.guide p, .guide li { max-width: 62ch; }
+.guide ul { padding-left: 1.1em; margin: 0; }
+.guide ul li { margin: 4px 0; }
+.guide .aka { color: var(--chalk-2); }
+.look { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+.look dt { color: var(--chalk-2); }
+.look dd { margin: 0; }
+.safety { color: var(--chalk-2); font-size: 0.9375rem; border-top: 1px solid var(--rule); padding-top: 14px; margin-top: 26px; }
+.setup-info { color: var(--chalk-3); font-size: 0.875rem; margin-top: 18px; }
+
+ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+ol.steps li { display: grid; grid-template-columns: 2.2rem 1fr auto; gap: 0 10px; padding: 10px 0; border-top: 1px solid var(--rule); }
+ol.steps li:first-child { border-top: 0; }
+ol.steps .n { font: 700 1.25rem/1.3 var(--display); color: var(--chalk-3); }
+ol.steps .t { font: 700 1.125rem/1.3 var(--display); color: var(--chalk-2); }
+ol.steps b { font-weight: 600; }
+ol.steps p { margin: 2px 0 0; color: var(--chalk-2); grid-column: 2 / 4; }
+ol.steps li.done { opacity: 0.45; }
+ol.steps li.current { margin-left: -14px; padding-left: 11px; border-left: 3px solid var(--ember); }
+ol.steps li.current .n, ol.steps li.current .t { color: var(--ember); }
+ol.steps li.current p { color: var(--chalk); }
+
+/* ---------- alert + toast ---------- */
+.alert {
+  position: fixed; inset: 0 0 auto 0; z-index: 10;
+  background: var(--ember); color: var(--ember-ink);
+  padding: calc(14px + env(safe-area-inset-top)) 20px 14px;
+  display: flex; gap: 16px; align-items: center;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.alert p { margin: 0; font: 800 1.5rem/1.15 var(--display); flex: 1; letter-spacing: 0.01em; }
+.alert button { border: 2px solid var(--ember-ink); background: none; border-radius: 10px; padding: 8px 14px; font-weight: 600; cursor: pointer; color: var(--ember-ink); }
+.toast {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  background: var(--slate-3); color: var(--chalk); border-left: 3px solid var(--ember);
+  padding: 10px 16px; border-radius: 6px; max-width: min(92vw, 460px); z-index: 11;
+}
+.offline { text-align: center; color: var(--ember); font-size: 0.9375rem; padding: 6px 20px 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .alert { animation: drop 0.25s ease-out; }
+  @keyframes drop { from { transform: translateY(-100%); } }
+}
+</style>
+</head>
+<body>
+<div class="alert" id="alert" role="alert" hidden>
+  <p id="alert-text"></p>
+  <button type="button" id="alert-ok">Got it</button>
+</div>
+
+<header class="top">
+  <h1>Steak Timer</h1>
+  <div class="tools">
+    <span class="pill" id="probe-pill" hidden></span>
+    <button type="button" class="pill" id="sound" aria-pressed="true">Sound on</button>
+  </div>
+</header>
+<div class="offline" id="offline" hidden>Can't reach the timer. Trying again…</div>
+
+<main>
+  <div class="left">
+    <section class="hero" aria-live="polite">
+      <p class="kicker" id="kicker"></p>
+      <h2 id="title">Steak Timer</h2>
+      <svg id="steak" viewBox="0 0 380 160" role="img" aria-label="Cross-section of your steak"></svg>
+
+      <div id="idle-info">
+        <dl class="temps">
+          <div><dt>Eat at</dt><dd id="eat-at"></dd></div>
+          <div><dt id="pull-label">Off the heat at</dt><dd id="pull-at"></dd></div>
+        </dl>
+      </div>
+
+      <div id="run-info" hidden>
+        <div class="clock" id="clock" aria-hidden="true"></div>
+        <p class="instruction" id="instruction"></p>
+        <p class="then" id="then"></p>
+        <div class="probe-bar" id="probe-bar" hidden>
+          <div class="row"><span>Probe <b id="probe-now"></b></span><span id="probe-target"></span></div>
+          <div class="track"><div class="fill" id="probe-fill"></div></div>
+        </div>
+        <div class="actions" id="run-actions">
+          <button type="button" class="act" id="btn-pause">Pause</button>
+          <button type="button" class="act primary" id="btn-next">Next step</button>
+          <button type="button" class="act" id="btn-stop">Stop</button>
+        </div>
+      </div>
+
+      <div id="done-info" hidden>
+        <p class="instruction">Slice across the grain and enjoy.</p>
+        <div class="actions" style="grid-template-columns: 1fr">
+          <button type="button" class="act primary" id="btn-again">Cook another steak</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="setup" aria-label="Your steak">
+      <div class="group">
+        <p class="label"><span>Cut</span></p>
+        <div class="opts cuts" role="radiogroup" aria-label="Cut" id="opt-cut"></div>
+      </div>
+      <div class="group">
+        <p class="label"><span id="thick-label">Thickness</span><span class="hint" id="thick-hint"></span></p>
+        <div class="thick">
+          <output id="thick-out" for="thick"></output>
+          <input type="range" id="thick" min="10" max="80" step="1" aria-labelledby="thick-label">
+        </div>
+      </div>
+      <div class="group">
+        <p class="label"><span>Doneness</span><span class="hint" id="done-hint"></span></p>
+        <div class="opts doneness" role="radiogroup" aria-label="Doneness" id="opt-doneness"></div>
+      </div>
+      <div class="group">
+        <p class="label"><span>Method</span></p>
+        <div class="opts methods" role="radiogroup" aria-label="Method" id="opt-method"></div>
+        <p class="method-note" id="method-note"></p>
+      </div>
+      <div class="group" id="flip-group">
+        <p class="label"><span>Flipping</span><span class="hint">Flipping often cooks more evenly</span></p>
+        <div class="opts flip" role="radiogroup" aria-label="Flipping" id="opt-flip_style"></div>
+      </div>
+      <ul class="warnings" id="warnings"></ul>
+      <button type="button" class="go" id="btn-start"><b>Start cooking</b><span id="start-sub"></span></button>
+    </section>
+  </div>
+
+  <div class="guide" id="guide">
+    <h3 id="steps-heading">What you'll do</h3>
+    <ol class="steps" id="steps"></ol>
+    <h3>Before you start</h3>
+    <ul id="prep"></ul>
+    <h3>How it should look</h3>
+    <dl class="look">
+      <dt>Inside</dt><dd id="look"></dd>
+      <dt>Touch test</dt><dd id="touch"></dd>
+    </dl>
+    <h3 id="cut-heading">About the cut</h3>
+    <p><span id="cut-notes"></span> <span class="aka" id="cut-aka"></span></p>
+    <h3>Tips</h3>
+    <ul id="tips"></ul>
+    <p class="safety" id="safety"></p>
+    <p class="setup-info" id="setup-info"></p>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const COLORS = {
+  raw: "#8e2443", band: "#8b6b5e", crustLight: "#b4694a", crustDark: "#3b2015", rawEdge: "#6e1f3a",
+  fat: "#efe3cc", bone: "#e8e0cf",
+  doneness: { blue: "#7a2346", rare: "#b8283f", medium_rare: "#d24b5a", medium: "#dc8088", medium_well: "#c49a8c", well_done: "#8f6e5e" },
+};
+const BAND = { blue: 0.04, rare: 0.07, medium_rare: 0.11, medium: 0.17, medium_well: 0.26, well_done: 0.5 };
+const MARBLED = new Set(["scotch_fillet", "tomahawk", "picanha"]);
+const GRAINY = new Set(["flank", "skirt", "hanger"]);
+
+let META = null, S = null, offset = 0, lastSeq = null, pendingThick = null, stopArmed = null;
+let soundOn = true, audio = null, wakeLock = null;
+try { soundOn = localStorage.getItem("steak-sound") !== "off"; } catch (e) {}
+
+/* ---------------- helpers ---------------- */
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `The timer answered with an error (${res.status}).`);
+  return data;
+}
+function fmtClock(sec) {
+  if (sec == null) return "–";
+  const t = Math.max(0, Math.ceil(sec - 1e-6)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+function fmtHuman(sec) {
+  const t = Math.round(sec);
+  if (t < 60) return `${t}\u00a0s`;
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  if (h) return m ? `${h}\u00a0h ${m}\u00a0min` : `${h}\u00a0h`;
+  return s ? `${m}\u00a0min ${s}\u00a0s` : `${m}\u00a0min`;
+}
+function clockTime(epoch) { return new Date(epoch * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+function now() { return Date.now() / 1000 + offset; }
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 4500);
+}
+function mix(a, b, t) {
+  t = Math.min(1, Math.max(0, t));
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+function setList(id, items) {
+  const el = $(id); el.replaceChildren(...items.map((x) => { const li = document.createElement("li"); li.textContent = x; return li; }));
+}
+
+/* ---------------- the steak ---------------- */
+function drawSteak(o) {
+  const svg = $("steak"), NS = "http://www.w3.org/2000/svg";
+  const h = Math.round(24 + o.mm * 1.55), cy = 80, y0 = cy - h / 2, y1 = cy + h / 2;
+  const x0 = o.tomahawk ? 84 : 18, x1 = 288, w = x1 - x0, r = Math.min(22, h / 2.2);
+  // A real steak tapers a little at one end and bulges in the middle.
+  const t = h * 0.07, bulge = Math.max(3, h * 0.06);
+  const ly0 = y0 + t, ly1 = y1 - t * 0.5;
+  const d = `M${x0 + r},${ly0} C${x0 + w * 0.28},${y0 - bulge} ${x0 + w * 0.6},${y0 + bulge * 0.4} ${x1 - r},${y0} Q${x1 + 2},${y0} ${x1},${y0 + r} `
+    + `C${x1 + 3},${cy} ${x1 - 2},${cy + h * 0.1} ${x1},${y1 - r} Q${x1},${y1} ${x1 - r},${y1} `
+    + `C${x0 + w * 0.64},${y1 + bulge} ${x0 + w * 0.3},${ly1 - bulge * 0.3} ${x0 + r},${ly1} Q${x0 - 1},${ly1} ${x0},${ly1 - r} `
+    + `C${x0 - 3},${cy + h * 0.08} ${x0 + 1},${cy - h * 0.1} ${x0},${ly0 + r} Q${x0},${ly0} ${x0 + r},${ly0} Z`;
+  const band = o.band, center = o.center, bandCol = band > 0.005 ? COLORS.band : center;
+  const bp = (v) => `${(v * 100).toFixed(2)}%`;
+  const stops = [[0, bandCol], [band, bandCol], [Math.min(0.5, band + 0.14), center], [Math.max(0.5, 1 - band - 0.14), center], [1 - band, bandCol], [1, bandCol]];
+  const ends = Math.min(0.45, (band * h) / w + 0.004);
+  const crust = o.crust > 0.02 ? mix(COLORS.crustLight, COLORS.crustDark, o.crust) : COLORS.rawEdge;
+  const crustW = o.crust > 0.02 ? 3 + o.crust * 5 : 2;
+  let s = `<defs><clipPath id="slab"><path d="${d}"/></clipPath>
+    <linearGradient id="inside" x1="0" y1="${y0}" x2="0" y2="${y1}" gradientUnits="userSpaceOnUse">${stops.map(([at, c]) => `<stop offset="${bp(at)}" stop-color="${c}"/>`).join("")}</linearGradient>
+    <linearGradient id="ends" x1="${x0}" y1="0" x2="${x1}" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="${bandCol}"/><stop offset="${bp(ends)}" stop-color="${bandCol}" stop-opacity="0"/>
+      <stop offset="${bp(1 - ends)}" stop-color="${bandCol}" stop-opacity="0"/><stop offset="1" stop-color="${bandCol}"/></linearGradient></defs>`;
+  if (o.tomahawk) {
+    const bh = Math.max(12, h * 0.22);
+    s += `<rect x="6" y="${cy - bh / 2}" width="${x0 + 10}" height="${bh}" rx="${bh / 2}" fill="${COLORS.bone}"/>`;
+  }
+  s += `<path class="anim" d="${d}" fill="url(#inside)"/>`;
+  s += `<rect x="${x0}" y="${y0 - 4}" width="${w}" height="${h + 8}" fill="url(#ends)" clip-path="url(#slab)"/>`;
+  if (o.marbled) {
+    let m = "";
+    for (let i = 0; i < 6; i++) {
+      const yy = y0 + h * (0.22 + 0.13 * i), xa = x0 + w * (0.08 + (i % 3) * 0.21);
+      m += `<path d="M${xa},${yy} q14,-${4 + (i % 2) * 3} 28,0 t28,${2 + (i % 3)} t24,-3" />`;
+    }
+    s += `<g clip-path="url(#slab)" fill="none" stroke="${COLORS.fat}" stroke-opacity="0.22" stroke-width="1.5" stroke-linecap="round">${m}</g>`;
+  }
+  if (o.grain) {
+    let g = "";
+    for (let yy = y0 + 7; yy < y1 - 5; yy += 6) g += `<path d="M${x0},${yy} C${x0 + w * 0.3},${yy - 2} ${x0 + w * 0.7},${yy + 2} ${x1},${yy}"/>`;
+    s += `<g clip-path="url(#slab)" fill="none" stroke="#3b2015" stroke-opacity="0.16" stroke-width="1">${g}</g>`;
+  }
+  if (o.bone && !o.tomahawk) {
+    const bx = x0 + w * 0.2;
+    s += `<g clip-path="url(#slab)"><rect x="${bx}" y="${y0}" width="13" height="${h}" fill="${COLORS.bone}"/><rect x="${bx + 4}" y="${y0}" width="5" height="${h}" fill="#d8c9ae"/></g>`;
+  }
+  if (o.fat) s += `<rect x="${x1 - 24}" y="${y0 - 4}" width="28" height="${h + 8}" fill="${COLORS.fat}" clip-path="url(#slab)"/>`;
+  s += `<path class="anim" d="${d}" fill="none" stroke="${crust}" stroke-width="${crustW}" stroke-linejoin="round"/>`;
+  // thickness marker
+  const mx = 306;
+  s += `<g stroke="${"#7f8a85"}" stroke-width="1.5"><line x1="${mx}" y1="${y0}" x2="${mx}" y2="${y1}"/><line x1="${mx - 5}" y1="${y0}" x2="${mx + 5}" y2="${y0}"/><line x1="${mx - 5}" y1="${y1}" x2="${mx + 5}" y2="${y1}"/></g>`;
+  s += `<text x="${mx + 12}" y="${cy + 6}" fill="#b3bbb6" font-family="Barlow, system-ui, sans-serif" font-size="16">${o.mm} mm</text>`;
+  svg.innerHTML = s;
+}
+
+/** How far along the cook is, for the drawing: {crust, centre} each 0..1. */
+function cookProgress(st) {
+  const plan = st.plan, steps = plan.steps, i = st.step_index;
+  if (st.status === "ready" || st.status === "done") return { crust: 1, centre: 1 };
+  if (i == null) return { crust: 1, centre: 1 };
+  const remaining = st.status === "paused" ? st.remaining : st.waiting_for_probe ? 0 : Math.max(0, st.step_ends_at - now());
+  const slow = (k) => ["oven", "bath", "heat_pan", "dry"].includes(k);
+  const sear = (k) => !slow(k) && k !== "rest";
+  const method = plan.keys.method;
+  let crustDone = 0, crustTotal = 0, centreDone = 0, centreTotal = 0;
+  steps.forEach((s, idx) => {
+    if (s.phase === "rest") return;
+    const done = idx < i ? s.seconds : idx === i ? Math.max(0, s.seconds - (remaining ?? 0)) : 0;
+    if (sear(s.key)) { crustTotal += s.seconds; crustDone += done; }
+    if (method === "pan_sear" || method === "grill" ? true : slow(s.key)) { centreTotal += s.seconds; centreDone += done; }
+  });
+  if (steps[i].phase === "rest") return { crust: 1, centre: 1 };
+  return { crust: crustTotal ? crustDone / crustTotal : 1, centre: centreTotal ? centreDone / centreTotal : 1 };
+}
+
+function renderSteak() {
+  if (!S || !META) return;
+  const plan = S.plan, k = plan.keys, done = k.doneness;
+  const mm = pendingThick ?? S.settings.thickness;
+  const p = cookProgress(S);
+  let band = BAND[done];
+  if (k.method === "reverse_sear") band = Math.min(band, 0.03) + (done === "well_done" ? 0.3 : 0);
+  if (k.method === "sous_vide") band = done === "well_done" ? 0.3 : 0.015;
+  drawSteak({
+    mm, fat: plan.fat_edge, bone: plan.bone_in, tomahawk: k.cut === "tomahawk",
+    marbled: MARBLED.has(k.cut), grain: GRAINY.has(k.cut),
+    crust: p.crust, band: band * p.centre, center: mix(COLORS.raw, COLORS.doneness[done], Math.pow(p.centre, 1.4)),
+  });
+}
+
+/* ---------------- options ---------------- */
+function buildOptions() {
+  const mk = (key, items, render) => {
+    const box = $(`opt-${key}`);
+    box.replaceChildren(...items.map((it) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "opt"; b.setAttribute("role", "radio"); b.dataset.value = it.key;
+      b.innerHTML = render(it);
+      b.addEventListener("click", () => change(key, it.key));
+      return b;
+    }));
+  };
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  mk("cut", META.cuts, (c) => `<span>${esc(c.label)}</span><small>${esc(c.aka)}</small>`);
+  mk("doneness", META.doneness, (d) => `<span class="sw" style="background:${COLORS.doneness[d.key]}"></span><span>${esc(d.label)}</span><small>${esc(d.final_text)}</small>`);
+  mk("method", META.methods, (m) => `<span>${esc(m.label)}</span>`);
+  mk("flip_style", META.flip_styles, (f) => `<span>${esc(f.label)}</span>`);
+  const range = $("thick");
+  range.min = META.thickness.min; range.max = META.thickness.max;
+  range.addEventListener("input", () => {
+    pendingThick = Number(range.value); renderThickness(); renderSteak();
+    clearTimeout(range.t); range.t = setTimeout(() => change("thickness", pendingThick), 250);
+  });
+  const ha = META.home_assistant, bits = [];
+  bits.push(ha.notifications ? `Alerts go to ${ha.notifications}.` : "Phone alerts are off. Turn them on in the app's Configuration tab.");
+  if (ha.speaker) bits.push(`Steps are read out on ${ha.speaker}.`);
+  bits.push(ha.probe ? `Probe: ${ha.probe}.` : "No meat probe set up.");
+  $("setup-info").textContent = bits.join(" ");
+}
+
+async function change(key, value) {
+  if (!S || S.settings[key] === value && key !== "thickness") return;
+  S.settings[key] = value; renderSettings();
+  try { S = adopt(await api("api/settings", { [key]: value })); if (key === "thickness") pendingThick = null; render(); }
+  catch (e) { toast(e.message); poll(true); }
+}
+
+function renderThickness() {
+  const mm = pendingThick ?? S.settings.thickness, cut = META.cuts.find((c) => c.key === S.settings.cut);
+  $("thick-out").innerHTML = `${mm}<small>mm</small>`;
+  if (document.activeElement !== $("thick")) $("thick").value = mm;
+  $("thick-hint").textContent = cut ? `Usually ${cut.typical_mm[0]}–${cut.typical_mm[1]}\u00a0mm` : "";
+}
+
+function renderSettings() {
+  const order = META.doneness.map((d) => d.key);
+  const cut = META.cuts.find((c) => c.key === S.settings.cut);
+  for (const key of ["cut", "doneness", "method", "flip_style"]) {
+    for (const b of $(`opt-${key}`).children) {
+      b.setAttribute("aria-checked", String(b.dataset.value === S.settings[key]));
+      if (key === "doneness") {
+        const meh = cut && cut.max_doneness && order.indexOf(b.dataset.value) > order.indexOf(cut.max_doneness);
+        b.classList.toggle("meh", !!meh);
+      }
+    }
+  }
+  const d = META.doneness.find((x) => x.key === S.settings.doneness);
+  $("done-hint").textContent = d ? d.look : "";
+  const m = META.methods.find((x) => x.key === S.settings.method);
+  $("method-note").textContent = m ? m.notes : "";
+  $("flip-group").hidden = !["pan_sear", "grill"].includes(S.settings.method);
+  renderThickness();
+}
+
+/* ---------------- main render ---------------- */
+function adopt(st) { offset = st.server_time - Date.now() / 1000; return st; }
+
+function render() {
+  if (!S || !META) return;
+  const st = S, plan = st.plan, running = ["cooking", "resting", "paused"].includes(st.status);
+  const step = st.step_index != null ? plan.steps[st.step_index] : null;
+  // Switching between setup, cooking and done changes the page a lot: start at the top.
+  const view = running ? "run" : st.status;
+  if (render.view && render.view !== view) window.scrollTo({ top: 0 });
+  render.view = view;
+
+  $("setup").hidden = running || st.status === "done";
+  $("idle-info").hidden = running;
+  $("run-info").hidden = !running;
+  $("done-info").hidden = st.status !== "done";
+
+  if (running && step) {
+    $("kicker").textContent = st.status === "paused" ? `Paused on step ${st.step_index + 1} of ${plan.steps.length}`
+      : st.status === "resting" ? "Off the heat" : `Step ${st.step_index + 1} of ${plan.steps.length}`;
+    $("title").textContent = step.title;
+    $("instruction").textContent = step.instruction;
+    const nxt = plan.steps[st.step_index + 1];
+    $("then").innerHTML = nxt ? `Then: <b></b>` : "Last step";
+    if (nxt) $("then").querySelector("b").textContent = nxt.title;
+    $("btn-pause").textContent = st.status === "paused" ? "Resume" : "Pause";
+  } else if (st.status === "done") {
+    $("kicker").textContent = `${plan.doneness} ${plan.cut.toLowerCase()}`;
+    $("title").textContent = "Time to eat";
+  } else {
+    $("kicker").textContent = `${plan.thickness_mm} mm ${plan.cut.toLowerCase()}, ${plan.method.toLowerCase()}`;
+    $("title").textContent = plan.doneness;
+  }
+
+  $("eat-at").textContent = plan.final_temperature;
+  $("pull-label").textContent = plan.pull_label;
+  $("pull-at").textContent = plan.pull_temperature;
+
+  // probe
+  const pr = st.probe;
+  $("probe-pill").hidden = !pr.entity;
+  $("probe-pill").textContent = pr.text ? `Probe ${pr.text}` : "Probe offline";
+  $("probe-pill").classList.toggle("warn", !!pr.entity && !pr.text);
+  const showBar = running && pr.entity && pr.text && pr.target_text;
+  $("probe-bar").hidden = !showBar;
+  if (showBar) {
+    $("probe-now").textContent = pr.text;
+    $("probe-target").textContent = !pr.armed && pr.celsius >= pr.target_c
+      ? "too hot to trust. Is it in the centre of the steak?" : `aiming for ${pr.target_text}`;
+    // Progress from fridge-cold (5 °C) to the target.
+    const frac = pr.target_c > 5 ? (pr.celsius - 5) / (pr.target_c - 5) : 0;
+    $("probe-fill").style.width = `${Math.round(Math.min(1, Math.max(0, frac)) * 100)}%`;
+  }
+
+  // setup
+  if (!running) {
+    renderSettings();
+    setList("warnings", plan.warnings);
+    $("start-sub").textContent = `${fmtHuman(plan.total_seconds)}, done by ${clockTime(now() + plan.total_seconds)}`;
+  }
+
+  // guide
+  $("steps-heading").textContent = running || st.status === "done" ? "Steps" : "What you'll do";
+  $("steps").replaceChildren(...plan.steps.map((s, idx) => {
+    const li = document.createElement("li");
+    const isDone = st.status === "done" || (running && idx < st.step_index);
+    if (isDone) li.className = "done";
+    if (running && idx === st.step_index) li.className = "current";
+    li.innerHTML = `<span class="n"></span><b></b><span class="t"></span><p></p>`;
+    li.querySelector(".n").textContent = isDone ? "✓" : idx + 1;
+    li.querySelector("b").textContent = s.title;
+    li.querySelector(".t").textContent = s.time;
+    li.querySelector("p").textContent = s.instruction;
+    return li;
+  }));
+  setList("prep", plan.prep);
+  $("look").textContent = plan.look;
+  $("touch").textContent = plan.touch_test;
+  $("cut-heading").textContent = `About ${plan.cut.toLowerCase()}`;
+  $("cut-notes").textContent = plan.cut_notes;
+  $("cut-aka").textContent = `Also called ${plan.also_called}.`;
+  setList("tips", plan.tips);
+  $("safety").textContent = plan.safety;
+
+  renderClock();
+  renderSteak();
+  handleAlert();
+  keepAwake(running);
+}
+
+function renderClock() {
+  if (!S) return;
+  const st = S, el = $("clock");
+  if (!["cooking", "resting", "paused"].includes(st.status)) return;
+  let text, cls = "clock";
+  if (st.waiting_for_probe) {
+    text = st.probe.text || "–"; cls += " probe";
+    $("instruction").textContent = `Time's up, but it isn't there yet. Waiting for the probe to reach ${st.probe.target_text}.`;
+  } else {
+    const rem = st.status === "paused" ? st.remaining : Math.max(0, st.step_ends_at - now());
+    text = fmtClock(rem);
+    if (st.status === "paused") cls += " paused"; else if (rem <= 10) cls += " soon";
+  }
+  el.className = cls;
+  if (el.dataset.text !== text) {
+    el.dataset.text = text;
+    el.innerHTML = [...text].map((ch) => /\d/.test(ch) ? `<span class="d">${ch}</span>` : ch === ":" ? `<span class="c">:</span>` : ch).join("");
+  }
+}
+
+/* ---------------- alerts, sound, wake lock ---------------- */
+function handleAlert() {
+  const a = S.alert;
+  if (lastSeq === null) { lastSeq = a.seq; return; }
+  if (a.seq === lastSeq) return;
+  lastSeq = a.seq;
+  if (!a.message || (a.at && now() - a.at > 120)) return;
+  $("alert-text").textContent = a.message;
+  $("alert").hidden = false;
+  clearTimeout(handleAlert.t); handleAlert.t = setTimeout(() => ($("alert").hidden = true), 12000);
+  chime(a.event);
+  if (navigator.vibrate) navigator.vibrate(a.event === "steak_timer_finished" ? [400, 150, 400, 150, 400] : [250, 120, 250]);
+}
+function unlockAudio() {
+  if (audio || !soundOn) return;
+  try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
+  updateSoundButton();
+}
+function chime(event) {
+  if (!soundOn || !audio) return;
+  if (audio.state === "suspended") audio.resume();
+  const notes = event === "steak_timer_finished" ? [660, 880, 1100, 1320] : event === "steak_timer_probe_wait" ? [440, 440] : [988, 988, 988];
+  const t0 = audio.currentTime + 0.02;
+  notes.forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = "triangle"; o.frequency.value = f;
+    const t = t0 + i * 0.22;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.2);
+  });
+}
+function updateSoundButton() {
+  const b = $("sound");
+  b.setAttribute("aria-pressed", String(soundOn));
+  b.textContent = !soundOn ? "Sound off" : audio ? "Sound on" : "Tap for sound";
+}
+async function keepAwake(on) {
+  if (!("wakeLock" in navigator)) return;
+  try {
+    if (on && !wakeLock && document.visibilityState === "visible") {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => (wakeLock = null));
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { /* not allowed here; fine */ }
+}
+
+/* ---------------- actions ---------------- */
+async function act(path, body) {
+  unlockAudio();
+  try { S = adopt(await api(path, body ?? {})); render(); }
+  catch (e) { toast(e.message); }
+}
+$("btn-start").addEventListener("click", () => act("api/start", {}));
+$("btn-next").addEventListener("click", () => act("api/next"));
+$("btn-pause").addEventListener("click", () => act("api/pause"));
+$("btn-again").addEventListener("click", () => act("api/stop"));
+$("btn-stop").addEventListener("click", () => {
+  const b = $("btn-stop");
+  if (stopArmed) { clearTimeout(stopArmed); stopArmed = null; b.textContent = "Stop"; b.classList.remove("armed"); act("api/stop"); return; }
+  b.textContent = "Tap again to stop"; b.classList.add("armed");
+  stopArmed = setTimeout(() => { stopArmed = null; b.textContent = "Stop"; b.classList.remove("armed"); }, 3500);
+});
+$("alert-ok").addEventListener("click", () => ($("alert").hidden = true));
+$("sound").addEventListener("click", () => {
+  if (soundOn && !audio) { unlockAudio(); chime("steak_timer_step"); return; }
+  soundOn = !soundOn;
+  try { localStorage.setItem("steak-sound", soundOn ? "on" : "off"); } catch (e) {}
+  if (soundOn) unlockAudio();
+  updateSoundButton();
+});
+document.addEventListener("pointerdown", unlockAudio, { once: true });
+
+/* ---------------- polling ---------------- */
+async function poll(once) {
+  clearTimeout(poll.t);
+  try {
+    S = adopt(await api("api/state"));
+    $("offline").hidden = true;
+    render();
+  } catch (e) {
+    $("offline").hidden = false;
+  }
+  if (once === true) return;
+  const running = S && ["cooking", "resting", "paused"].includes(S.status);
+  poll.t = setTimeout(poll, document.visibilityState === "visible" ? (running ? 1000 : 4000) : 10000);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") { poll(); if (S) keepAwake(["cooking", "resting", "paused"].includes(S.status)); }
+});
+setInterval(() => { if (S && ["cooking", "resting"].includes(S.status)) renderClock(); }, 250);
+setInterval(() => { if (S && S.status === "cooking") renderSteak(); }, 1000);
+
+(async function init() {
+  updateSoundButton();
+  for (;;) {
+    try { META = await api("api/meta"); break; }
+    catch (e) { $("offline").hidden = false; await new Promise((r) => setTimeout(r, 3000)); }
+  }
+  buildOptions();
+  poll();
+})();
+</script>
+</body>
+</html>

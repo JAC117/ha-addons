@@ -2,6 +2,11 @@
 
 A unified repository for custom Home Assistant add-ons.
 
+## Add-ons
+
+- **[Steak Timer](steak_timer/)** — Step-by-step steak timer and cooking guide in your sidebar (v1.0.0)
+- **[Garden Manager](garden_manager/)** — Plan raised beds, track watering and feeding, and know what to plant in Perth (v1.1.0)
+
 ## Adding This Repository to Home Assistant
 
 1. Open Home Assistant and go to **Settings → Add-ons → Add-on Store**.
@@ -20,8 +25,12 @@ Each add-on lives in its own top-level directory containing at least a `config.y
 ha-addons/
 ├── repository.yaml
 ├── README.md
-└── my-addon/
+├── garden_manager/
+│   ├── config.yaml
+│   ├── Dockerfile
+│   └── ...
+└── steak_timer/
     ├── config.yaml
     ├── Dockerfile
-    └── run.sh
+    └── ...
 ```

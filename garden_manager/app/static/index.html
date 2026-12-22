@@ -1,0 +1,2305 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Garden Manager</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%232b6e46' d='M2,22V20C2,20 7,18 12,18C17,18 22,20 22,20V22H2M11.3,9.1C10.1,5.2 4,6.1 4,6.1C4,6.1 4.2,13.9 9.9,12.7C9.5,9.8 8,9 8,9C10.8,9 11,12.4 11,12.4V17C11.3,17 11.7,17 12,17C12.3,17 12.7,17 13,17V12.8C13,12.8 13,8.9 16,7.9C16,7.9 14,10.9 14,12.9C21,13.6 21,4 21,4C21,4 12.1,3 11.3,9.1Z'/%3E%3C/svg%3E">
+<style>
+/* Neutral colours follow Home Assistant's own defaults and are replaced at run time by the
+   active Home Assistant theme when the app is opened through ingress. */
+:root {
+  color-scheme: light;
+  --bg: #fafafa; --card: #ffffff; --ink: #212121; --ink2: #616161; --line: #e0e0e0;
+  --leaf: #2b6e46; --on-leaf: #ffffff; --water: #1b64be;
+  --good: #1a7a33; --bad: #b3261e; --warn: #8a5300;
+  --soil: #efe7d8; --soil-ink: #33261b; --timber: #8a4b32; --timber-dark: #6b3724;
+  --sow: #257de0; --transplant: #00b894; --harvest: #f47230;
+  --f1: #257de0; --f2: #f47230; --f3: #00b894; --f4: #f2a600;
+  --f5: #ee7fac; --f6: #008a17; --f7: #6a4ce2; --f8: #ec4647; --f0: #8b8f8c;
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --leaf-soft: color-mix(in srgb, var(--leaf) 12%, var(--card));
+  --water-soft: color-mix(in srgb, var(--water) 12%, var(--card));
+  --bad-soft: color-mix(in srgb, var(--bad) 10%, var(--card));
+  --warn-soft: color-mix(in srgb, #fbb315 20%, var(--card));
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111; --card: #1c1c1c; --ink: #e1e1e1; --ink2: #a8a8a8; --line: #363636;
+  --leaf: #86cb9e; --on-leaf: #0b2614; --water: #84b9f3;
+  --good: #6fce85; --bad: #ff9d94; --warn: #f3bf57;
+  --soil: #2a231d; --soil-ink: #f1e6d8; --timber: #6e3a27; --timber-dark: #4c2718;
+  --sow: #338ced; --transplant: #00a888; --harvest: #e76624;
+  --f1: #338ced; --f2: #e76624; --f3: #00a888; --f4: #d28e05;
+  --f5: #e24d8b; --f6: #0aac23; --f7: #9887ef; --f8: #eb6263; --f0: #8f9691;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 400 15px/1.5 Roboto, "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1 { font-size: 28px; line-height: 1.2; font-weight: 400; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
+h2 { font-size: 17px; line-height: 1.35; font-weight: 500; margin: 0; }
+h3 { font-size: 14px; line-height: 1.4; font-weight: 500; margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.notice p, .plan-bar p, .split p { max-width: none; }
+small, .small { font-size: 13px; line-height: 1.45; }
+.muted { color: var(--ink2); }
+.nums { font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { width: 20px; height: 20px; fill: currentColor; flex: none; display: block; }
+:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+
+/* App bar */
+.bar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 24px;
+  min-height: 56px; padding: 0 20px; background: var(--card); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; color: inherit; text-decoration: none; white-space: nowrap; }
+.brand .icon { width: 24px; height: 24px; color: var(--leaf); }
+.tabs { display: flex; align-self: stretch; gap: 2px; }
+.tabs a {
+  display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--ink2); text-decoration: none;
+  font-size: 14px; font-weight: 500; border-bottom: 3px solid transparent; border-top: 3px solid transparent;
+}
+.tabs a:hover { color: var(--ink); background: var(--hover); }
+.tabs a[aria-current] { color: var(--leaf); border-bottom-color: var(--leaf); }
+.bar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.link-state { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink2); white-space: nowrap; }
+.link-state .icon { width: 18px; height: 18px; }
+.link-state.off { color: var(--bad); }
+
+main { max-width: 1320px; margin: 0 auto; padding: 24px 20px 64px; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; margin-bottom: 20px; }
+.head > div:first-child { flex: 1 1 320px; }
+.head p { margin-top: 6px; color: var(--ink2); }
+.head p b { color: var(--ink); font-weight: 500; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Controls */
+button, input, select, textarea { font: inherit; color: inherit; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 16px;
+  border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink);
+  font-size: 14px; font-weight: 500; line-height: 1.2; cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.btn:hover { background: linear-gradient(var(--hover), var(--hover)), var(--card); }
+.btn .icon { width: 18px; height: 18px; margin-left: -4px; }
+.btn.main { background: var(--leaf); border-color: var(--leaf); color: var(--on-leaf); }
+.btn.main:hover { background: color-mix(in srgb, var(--leaf) 88%, var(--ink)); }
+.btn.water { background: var(--water-soft); border-color: transparent; color: var(--water); }
+.btn.danger { color: var(--bad); }
+.btn.danger.main { background: var(--bad); border-color: var(--bad); color: var(--card); }
+.btn.quiet { border-color: transparent; background: none; color: var(--leaf); padding: 6px 10px; }
+.btn.quiet:hover { background: var(--hover); }
+.btn.quiet .icon { margin-left: 0; }
+.btn.quiet.danger { color: var(--bad); }
+.btn:disabled { opacity: .5; cursor: default; }
+.icon-btn {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: none; color: var(--ink2); cursor: pointer; flex: none;
+}
+.icon-btn:hover { background: var(--hover); color: var(--ink); }
+input:not([type=checkbox], [type=radio]), select, textarea {
+  width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--ink) 38%, var(--card));
+  border-radius: 8px; background: var(--card); font-size: 15px;
+}
+textarea { min-height: 76px; resize: vertical; display: block; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: -1px; }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; accent-color: var(--leaf); flex: none; }
+.field { display: block; }
+.field > span, .fieldset > legend { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; padding: 0; }
+.field > small { display: block; margin-top: 4px; color: var(--ink2); }
+.fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; align-items: start; }
+.check { display: flex; gap: 10px; align-items: flex-start; }
+.check input { margin-top: 2px; }
+.seg { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: 99px; padding: 3px; gap: 2px; background: var(--card); }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; min-height: 0; cursor: pointer; }
+.seg span { display: block; padding: 5px 14px; border-radius: 99px; font-size: 14px; font-weight: 500; color: var(--ink2); white-space: nowrap; }
+.seg input:checked + span { background: var(--leaf-soft); color: var(--leaf); }
+.seg input:focus-visible + span { outline: 2px solid var(--leaf); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 12px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--card); font-size: 13px; cursor: pointer; color: var(--ink);
+}
+.chip:hover { background: linear-gradient(var(--hover), var(--hover)), var(--card); }
+.chip input { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; }
+.chip:has(input:checked), .chip[aria-pressed=true] { background: var(--leaf-soft); border-color: var(--leaf); color: var(--leaf); font-weight: 500; }
+.chip:has(input:focus-visible) { outline: 2px solid var(--leaf); outline-offset: 2px; }
+.chip.good { color: var(--good); } .chip.bad { color: var(--bad); }
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; font-size: 12.5px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
+.tag .icon { width: 15px; height: 15px; }
+.tag.late, .tag.bad { background: var(--bad-soft); color: var(--bad); }
+.tag.due { background: var(--warn-soft); color: var(--warn); }
+.tag.ok, .tag.good { background: var(--leaf-soft); color: var(--leaf); }
+.tag.on { background: var(--water); color: var(--card); }
+.tag.plain { background: var(--hover); color: var(--ink2); }
+
+/* Cards and lists */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.card-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
+.card-head .icon { color: var(--ink2); }
+.card-head h2 { flex: 1; }
+.jobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 28px; }
+.jobs .card { display: flex; flex-direction: column; }
+.jobs .card-body { padding: 4px 16px 12px; flex: 1; }
+.jobs .card-foot { padding: 0 6px 8px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.jobs .list li { padding: 9px 0; border-top: 1px solid var(--line); }
+.jobs .list li:first-child { border-top: 0; }
+.jobs .list strong, .entry strong { font-weight: 500; }
+.split { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.split > :first-child { min-width: 0; }
+.split.wrap { flex-wrap: wrap; }
+.split .trouble { flex: 1 0 100%; }
+.trouble { color: var(--bad); }
+.notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; background: var(--warn-soft); }
+.notice .icon { color: var(--warn); margin-top: 1px; }
+.notice.bad { background: var(--bad-soft); } .notice.bad .icon { color: var(--bad); }
+.notice.rain { background: var(--water-soft); } .notice.rain .icon { color: var(--water); }
+.empty { padding: 40px 24px; text-align: center; }
+.empty p { margin: 6px auto 16px; color: var(--ink2); max-width: 46ch; }
+
+/* Activity log */
+.log-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.log-head h2 { flex: 1 1 160px; }
+.log-head select { width: auto; min-width: 150px; min-height: 36px; padding: 5px 10px; font-size: 14px; }
+.day { padding: 14px 16px 4px; font-size: 13px; font-weight: 500; color: var(--ink2); }
+.entry { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; padding: 8px 16px; }
+.entry .mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--hover); color: var(--ink2); }
+.entry .mark .icon { width: 18px; height: 18px; }
+.entry .mark.watering { background: var(--water-soft); color: var(--water); }
+.entry .mark.planting, .entry .mark.feeding { background: var(--leaf-soft); color: var(--leaf); }
+.entry .mark.harvest { background: color-mix(in srgb, var(--harvest) 18%, var(--card)); color: color-mix(in srgb, var(--harvest) 72%, var(--ink)); }
+.entry p { overflow-wrap: anywhere; }
+.entry .icon-btn { width: 32px; height: 32px; opacity: .55; }
+.entry .icon-btn:hover, .entry .icon-btn:focus-visible { opacity: 1; }
+.log-foot { padding: 8px 16px 14px; }
+
+/* Bed plans */
+.yard { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 36px; }
+.bed-tile { display: block; color: inherit; text-decoration: none; border-radius: 10px; min-width: 170px; }
+.bed-tile > svg { display: block; margin-bottom: 10px; }
+.bed-tile:hover h2 { color: var(--leaf); text-decoration: underline; text-underline-offset: 3px; }
+.mapper { display: grid; grid-template-columns: 236px minmax(0, 1fr) 288px; gap: 16px; align-items: start; }
+.mapper > .card { max-height: calc(100vh - 170px); overflow: auto; }
+.pane { padding: 14px 16px; }
+.pane + .pane { border-top: 1px solid var(--line); }
+.palette input { min-height: 36px; font-size: 14px; }
+.palette h3 { padding: 12px 16px 4px; color: var(--ink2); }
+.palette-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 16px; border: 0; background: none;
+  text-align: left; cursor: grab; font-size: 14px;
+}
+.palette-item:hover { background: var(--hover); }
+.palette-item[aria-pressed=true] { background: var(--leaf-soft); color: var(--leaf); font-weight: 500; }
+.palette-item span:nth-child(2) { flex: 1; }
+.palette-pick { display: none; }
+.pairs .dot { margin-top: 4px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--f); border: 1px solid color-mix(in srgb, var(--f) 65%, #000); }
+.dot.core { background: radial-gradient(circle, var(--card) 28%, var(--f) 34%); }
+.stage { position: relative; }
+.plan-bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); min-height: 60px; }
+.plan-bar p { flex: 1; font-size: 14px; }
+:is(.plan-bar, .checks) .good { color: var(--good); } :is(.plan-bar, .checks) .bad { color: var(--bad); } :is(.plan-bar, .checks) .close { color: var(--warn); }
+#plan:not(.placing) :is(.d-soil, .d-grid) { cursor: pointer; }
+.stage, #inspector { scroll-margin-top: 68px; }
+.spot { pointer-events: none; fill: none; stroke: var(--leaf); } .spot .room { stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; } .spot .pin { fill: var(--card); }
+#plan { padding: 8px; display: flex; justify-content: center; outline-offset: -4px; }
+#plan svg { display: block; user-select: none; -webkit-user-select: none; }
+#plan.placing { touch-action: none; cursor: crosshair; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 10px 0 0; font-size: 14px; }
+.facts dt { color: var(--ink2); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+.pairs { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 7px; font-size: 14px; }
+.pairs li { display: flex; gap: 8px; align-items: flex-start; }
+.pairs .icon { width: 18px; height: 18px; margin-top: 1px; }
+.pairs .good .icon { color: var(--good); } .pairs .bad .icon { color: var(--bad); } .pairs .close .icon { color: var(--warn); }
+.stack { display: grid; gap: 8px; }
+.fits { list-style: none; margin: 4px 0 0; padding: 0; }
+.fits li { display: flex; align-items: center; gap: 10px; margin: 0 -8px; padding: 8px; border-radius: 8px; } .fits li:hover { background: var(--hover); }
+.fits li > span:nth-child(2) { flex: 1; min-width: 0; } .fits small { display: block; }
+.fits .name { padding: 0; border: 0; background: none; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; } .fits .name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.earlier { list-style: none; margin: 8px 0 0; padding: 0; }
+.earlier li { display: flex; align-items: center; } .earlier .icon-btn { width: 30px; height: 30px; opacity: .55; } .earlier .icon-btn:is(:hover, :focus-visible) { opacity: 1; }
+.earlier .line {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; margin-left: -8px; padding: 5px 8px; border: 0; border-radius: 8px; background: none;
+  font-size: 14px; text-align: left; cursor: pointer;
+}
+.earlier .line:hover { background: var(--hover); } .earlier .line[aria-pressed=true] { background: var(--warn-soft); }
+
+/* Bed drawing */
+.d-timber { fill: var(--timber); stroke: var(--timber-dark); }
+.d-post { fill: var(--timber-dark); }
+.d-soil { fill: var(--soil); }
+.d-grid { stroke: var(--soil-ink); stroke-opacity: .13; }
+.d-grid.major { stroke-opacity: .3; }
+.d-hatch, .d-past { stroke: var(--warn); } .d-past { opacity: .55; }
+.d-rule { stroke: var(--ink2); } .d-text { fill: var(--ink2); }
+.plant { cursor: grab; outline: none; touch-action: none; }
+.plant .reach { fill: var(--f); fill-opacity: .2; stroke: color-mix(in srgb, var(--f) 80%, var(--soil-ink)); }
+.plant .leaf { fill: var(--f); stroke: color-mix(in srgb, var(--f) 58%, #1a120b); stroke-linejoin: round; }
+.plant .heart { fill: var(--soil); fill-opacity: .92; }
+.plant .name { fill: var(--soil-ink); stroke: var(--soil); paint-order: stroke; stroke-linejoin: round; font-weight: 500; }
+.plant.is-good .reach { stroke: var(--good); } .plant.is-bad .reach { stroke: var(--bad); }
+.plant.is-close .reach { stroke: var(--warn); }
+.plant.sel .reach { fill-opacity: .42; } .plant:focus-visible .reach { fill-opacity: .42; }
+.halo { fill: none; stroke: var(--soil-ink); }
+.badge.good circle { fill: var(--good); } .badge.bad circle { fill: var(--bad); }
+.badge path { stroke: var(--card); fill: none; stroke-linecap: round; }
+.tie { fill: none; stroke-linecap: round; } .tie.good { stroke: var(--good); } .tie.bad { stroke: var(--bad); }
+.ghost { pointer-events: none; opacity: .85; }
+.fam1 { --f: var(--f1); } .fam2 { --f: var(--f2); } .fam3 { --f: var(--f3); } .fam4 { --f: var(--f4); }
+.fam5 { --f: var(--f5); } .fam6 { --f: var(--f6); } .fam7 { --f: var(--f7); } .fam8 { --f: var(--f8); } .fam0 { --f: var(--f0); }
+
+/* Watering and feeding rows */
+.rows > li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 320px); gap: 8px 24px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--line); }
+.rows > li:first-child { border-top: 0; }
+.rows .actions { justify-content: flex-end; }
+.group-title { padding: 14px 16px 2px; color: var(--ink2); }
+.group-title + .rows > li:first-child { padding-top: 8px; }
+.two .rows > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 236px); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+
+/* Harvest totals */
+.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.bars { width: 100%; border-collapse: collapse; margin: 4px 0 10px; }
+.bars th, .bars td { padding: 7px 16px; font-weight: 400; text-align: left; }
+.bars th { width: 44%; padding-right: 8px; line-height: 1.3; overflow-wrap: anywhere; } .bars th small { display: block; }
+.bars .length { padding: 7px 0; } .bars .length i { display: block; height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--harvest); }
+.bars .sum { width: 1%; white-space: nowrap; text-align: right; }
+.pick {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-top: 1px solid var(--line); background: none;
+  text-align: left; cursor: pointer;
+}
+.pick:hover { background: var(--hover); } .pick > span:nth-child(2) { flex: 1; min-width: 0; } .pick small { display: block; }
+
+/* Planner */
+.filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 14px; }
+.filters input[type=search] { width: 230px; } .filters select { width: auto; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-left: auto; font-size: 13px; color: var(--ink2); }
+.key span { display: inline-flex; align-items: center; gap: 7px; }
+.key i { width: 18px; height: 7px; border-radius: 2px; }
+.gantt { width: 100%; border-collapse: separate; border-spacing: 0; }
+.gantt th { text-align: left; font-weight: 400; padding: 0; }
+.gantt thead th { position: sticky; top: 56px; background: var(--card); z-index: 2; border-bottom: 1px solid var(--line); }
+.gantt thead th:first-child { border-top-left-radius: 12px; } .gantt thead th:last-child { border-top-right-radius: 12px; }
+.gantt .crop-col { width: 210px; }
+.months { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); font-size: 13px; color: var(--ink2); }
+.months span { padding: 12px 2px 8px; text-align: center; }
+.months .now { color: var(--ink); font-weight: 700; }
+.gantt tbody tr:hover { background: var(--hover); }
+.gantt tbody td, .gantt tbody th { border-top: 1px solid var(--line); padding: 0; }
+.gantt tbody tr:first-child > * { border-top: 0; }
+.crop-btn { display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 8px 0 16px; border: 0; background: none; text-align: left; cursor: pointer; font-size: 14px; }
+.crop-btn b { font-weight: 500; display: block; line-height: 1.3; } .crop-btn small { color: var(--ink2); font-size: 12.5px; }
+.crop-btn:focus-visible { outline-offset: -2px; }
+.track { position: relative; height: 52px; background: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / calc(100% / 12) 100%; }
+.track .this-month { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--leaf) 13%, transparent); width: calc(100% / 12); }
+.track .today, .months .today { position: absolute; top: 0; bottom: -1px; width: 2px; margin-left: -1px; background: var(--ink); z-index: 1; }
+.months .today { top: auto; bottom: -1px; height: 7px; }
+.lane { position: absolute; height: 7px; border-radius: 3px; }
+.lane.sow { top: 12px; background: var(--sow); } .lane.transplant { top: 23px; background: var(--transplant); } .lane.harvest { top: 34px; background: var(--harvest); }
+.lane.from-prev { border-top-left-radius: 0; border-bottom-left-radius: 0; } .lane.to-next { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+/* Dialogs and messages */
+dialog {
+  width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--card); color: var(--ink); overflow: hidden;
+}
+dialog.wide { width: min(720px, calc(100vw - 24px)); }
+dialog[open] { display: flex; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%; }
+.d-head { display: flex; align-items: center; gap: 8px; padding: 16px 12px 8px 20px; }
+.d-head h2 { flex: 1; font-size: 20px; font-weight: 400; }
+.d-body { padding: 8px 20px 16px; display: grid; gap: 16px; overflow: auto; }
+.d-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+.d-foot .start { margin-right: auto; }
+.d-error { color: var(--bad); font-weight: 500; font-size: 14px; }
+.month-pick { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+.month-pick .chip { justify-content: center; padding: 3px 0; }
+.scroll-box { max-height: 156px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.result { padding: 14px 16px; border-radius: 12px; background: var(--leaf-soft); }
+.result strong { display: block; font-size: 32px; line-height: 1.15; font-weight: 400; color: var(--leaf); }
+.combo { position: relative; }
+.combo .icon-btn { position: absolute; right: 2px; top: 2px; }
+.combo input { padding-right: 40px; }
+/* Lies over the form. If it pushed the form down, closing it would move Save away from under the click. */
+.options {
+  position: absolute; z-index: 1; inset: calc(100% + 4px) 0 auto; list-style: none; margin: 0; padding: 4px; max-height: min(220px, 40dvh); overflow: auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .2);
+}
+.options li { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.options li[aria-selected=true], .options li:hover { background: var(--leaf-soft); }
+.options code { font-family: inherit; font-size: 12.5px; color: var(--ink2); display: block; overflow-wrap: anywhere; }
+#toasts { position: fixed; inset: auto auto 24px 50%; transform: translateX(-50%); z-index: 20; display: grid; gap: 8px; width: min(460px, calc(100vw - 24px)); margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
+.toast { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 18px; border-radius: 10px; background: #2b2b2b; color: #fff; font-size: 14px; }
+.toast.bad { background: #7d1a14; }
+.toast span { flex: 1; } .toast button { background: none; border: 0; color: #a9dcb9; font-weight: 500; padding: 6px 10px; cursor: pointer; }
+.toast.bad button { color: #ffd2cd; }
+
+@media (max-width: 1180px) {
+  .jobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mapper { grid-template-columns: minmax(0, 1fr) 280px; }
+  .mapper > .card { max-height: none; }
+  .palette { grid-column: 1 / -1; grid-row: 1; }
+  .palette-list, .palette > .pane:first-child { display: none; }
+  .palette-pick { display: block; }
+}
+@media (max-width: 960px) {
+  .bar { gap: 12px; }
+  .link-state span { display: none; }
+  .two, .halves { grid-template-columns: minmax(0, 1fr); }
+  .key { margin-left: 0; }
+}
+@media (max-width: 760px) {
+  main { padding: 16px 12px calc(96px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 24px; }
+  .tabs {
+    position: fixed; inset: auto 0 0 0; height: calc(60px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    background: var(--card); border-top: 1px solid var(--line); z-index: 6; gap: 0;
+  }
+  .tabs a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 0; font-size: 12px; border: 0; border-top: 3px solid transparent; }
+  .tabs a[aria-current] { border-top-color: var(--leaf); }
+  .jobs { grid-template-columns: minmax(0, 1fr); }
+  .mapper { grid-template-columns: minmax(0, 1fr); }
+  .palette { grid-row: auto; }
+  .rows > li, .two .rows > li { grid-template-columns: minmax(0, 1fr); }
+  .rows .actions { justify-content: flex-start; }
+  .gantt .crop-col { width: 118px; } .crop-btn { padding-left: 10px; gap: 7px; } .crop-btn small { display: none; }
+  .entry { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .entry .when { grid-column: 2; grid-row: 2; } .entry .icon-btn { grid-column: 3; grid-row: 1; }
+  .filters input[type=search] { width: 100%; }
+  .log-head h2 { flex-basis: 100%; }
+  .log-head select { flex: 1 1 110px; min-width: 0; }
+  #toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .month-pick { grid-template-columns: repeat(6, 1fr); }
+}
+@media (max-width: 400px) { .tabs a { font-size: 11px; } }
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] { animation: rise .16s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2,22V20C2,20 7,18 12,18C17,18 22,20 22,20V22H2M11.3,9.1C10.1,5.2 4,6.1 4,6.1C4,6.1 4.2,13.9 9.9,12.7C9.5,9.8 8,9 8,9C10.8,9 11,12.4 11,12.4V17C11.3,17 11.7,17 12,17C12.3,17 12.7,17 13,17V12.8C13,12.8 13,8.9 16,7.9C16,7.9 14,10.9 14,12.9C21,13.6 21,4 21,4C21,4 12.1,3 11.3,9.1Z"/></svg>Garden Manager</a>
+  <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+  <div class="bar-end">
+    <div class="link-state" id="link-state" role="status"></div>
+    <button class="icon-btn" id="theme" type="button" data-act="theme"></button>
+  </div>
+</header>
+<main id="view" tabindex="-1" style="outline:none"><p class="muted">Loading the garden…</p></main>
+<div id="toasts" role="status" aria-live="polite" popover="manual"></div>
+<noscript><p style="padding:24px">Garden Manager needs JavaScript.</p></noscript>
+<script>
+'use strict';
+/* Icons: Material Design Icons by Pictogrammers, Apache License 2.0. */
+const ICONS = {
+  sprout: 'M2,22V20C2,20 7,18 12,18C17,18 22,20 22,20V22H2M11.3,9.1C10.1,5.2 4,6.1 4,6.1C4,6.1 4.2,13.9 9.9,12.7C9.5,9.8 8,9 8,9C10.8,9 11,12.4 11,12.4V17C11.3,17 11.7,17 12,17C12.3,17 12.7,17 13,17V12.8C13,12.8 13,8.9 16,7.9C16,7.9 14,10.9 14,12.9C21,13.6 21,4 21,4C21,4 12.1,3 11.3,9.1Z',
+  dashboard: 'M19,5V7H15V5H19M9,5V11H5V5H9M19,13V19H15V13H19M9,17V19H5V17H9M21,3H13V9H21V3M11,3H3V13H11V3M21,11H13V21H21V11M11,15H3V21H11V15Z',
+  grid: 'M10,4V8H14V4H10M16,4V8H20V4H16M16,10V14H20V10H16M16,16V20H20V16H16M14,20V16H10V20H14M8,20V16H4V20H8M8,14V10H4V14H8M8,8V4H4V8H8M10,14H14V10H10V14M4,2H20A2,2 0 0,1 22,4V20A2,2 0 0,1 20,22H4C2.92,22 2,21.1 2,20V4A2,2 0 0,1 4,2Z',
+  waterLine: 'M12,3.77L11.25,4.61C11.25,4.61 9.97,6.06 8.68,7.94C7.39,9.82 6,12.07 6,14.23A6,6 0 0,0 12,20.23A6,6 0 0,0 18,14.23C18,12.07 16.61,9.82 15.32,7.94C14.03,6.06 12.75,4.61 12.75,4.61L12,3.77M12,6.9C12.44,7.42 12.84,7.85 13.68,9.07C14.89,10.83 16,13.07 16,14.23C16,16.45 14.22,18.23 12,18.23C9.78,18.23 8,16.45 8,14.23C8,13.07 9.11,10.83 10.32,9.07C11.16,7.85 11.56,7.42 12,6.9Z',
+  water: 'M12,20A6,6 0 0,1 6,14C6,10 12,3.25 12,3.25C12,3.25 18,10 18,14A6,6 0 0,1 12,20Z',
+  flask: 'M5,19A1,1 0 0,0 6,20H18A1,1 0 0,0 19,19C19,18.79 18.93,18.59 18.82,18.43L13,8.35V4H11V8.35L5.18,18.43C5.07,18.59 5,18.79 5,19M6,22A3,3 0 0,1 3,19C3,18.4 3.18,17.84 3.5,17.37L9,7.81V6A1,1 0 0,1 8,5V4A2,2 0 0,1 10,2H14A2,2 0 0,1 16,4V5A1,1 0 0,1 15,6V7.81L20.5,17.37C20.82,17.84 21,18.4 21,19A3,3 0 0,1 18,22H6M13,16L14.34,14.66L16.27,18H7.73L10.39,13.39L13,16M12.5,12A0.5,0.5 0 0,1 13,12.5A0.5,0.5 0 0,1 12.5,13A0.5,0.5 0 0,1 12,12.5A0.5,0.5 0 0,1 12.5,12Z',
+  calendar: 'M7 11H9V13H7V11M21 5V19C21 20.11 20.11 21 19 21H5C3.89 21 3 20.1 3 19V5C3 3.9 3.9 3 5 3H6V1H8V3H16V1H18V3H19C20.11 3 21 3.9 21 5M5 7H19V5H5V7M19 19V9H5V19H19M15 13V11H17V13H15M11 13V11H13V13H11M7 15H9V17H7V15M15 17V15H17V17H15M11 17V15H13V17H11Z',
+  plus: 'M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z',
+  close: 'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z',
+  pencil: 'M14.06,9L15,9.94L5.92,19H5V18.08L14.06,9M17.66,3C17.41,3 17.15,3.1 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18.17,3.09 17.92,3 17.66,3M14.06,6.19L3,17.25V21H6.75L17.81,9.94L14.06,6.19Z',
+  trash: 'M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z',
+  check: 'M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z',
+  basket: 'M22 9H17.21L12.83 2.44C12.64 2.16 12.32 2 12 2S11.36 2.16 11.17 2.45L6.79 9H2C1.45 9 1 9.45 1 10C1 10.09 1 10.18 1.04 10.27L3.58 19.54C3.81 20.38 4.58 21 5.5 21H18.5C19.42 21 20.19 20.38 20.43 19.54L22.97 10.27L23 10C23 9.45 22.55 9 22 9M12 4.8L14.8 9H9.2L12 4.8M18.5 19L5.5 19L3.31 11H20.7L18.5 19M12 13C10.9 13 10 13.9 10 15S10.9 17 12 17 14 16.1 14 15 13.1 13 12 13Z',
+  note: 'M15 3H5A2 2 0 0 0 3 5V19A2 2 0 0 0 5 21H19A2 2 0 0 0 21 19V9L15 3M19 19H5V5H14V10H19M17 14H7V12H17M14 17H7V15H14',
+  calc: 'M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3M19 19H5V5H19V19M6.2 7.7H11.2V9.2H6.2V7.7M13 15.8H18V17.3H13V15.8M13 13.2H18V14.7H13V13.2M8 18H9.5V16H11.5V14.5H9.5V12.5H8V14.5H6V16H8V18M14.1 10.9L15.5 9.5L16.9 10.9L18 9.9L16.6 8.5L18 7.1L16.9 6L15.5 7.4L14.1 6L13 7.1L14.4 8.5L13 9.9L14.1 10.9Z',
+  auto: 'M7.5,2C5.71,3.15 4.5,5.18 4.5,7.5C4.5,9.82 5.71,11.85 7.53,13C4.46,13 2,10.54 2,7.5A5.5,5.5 0 0,1 7.5,2M19.07,3.5L20.5,4.93L4.93,20.5L3.5,19.07L19.07,3.5M12.89,5.93L11.41,5L9.97,6L10.39,4.3L9,3.24L10.75,3.12L11.33,1.47L12,3.1L13.73,3.13L12.38,4.26L12.89,5.93M9.59,9.54L8.43,8.81L7.31,9.59L7.65,8.27L6.56,7.44L7.92,7.35L8.37,6.06L8.88,7.33L10.24,7.36L9.19,8.23L9.59,9.54M19,13.5A5.5,5.5 0 0,1 13.5,19C12.28,19 11.15,18.6 10.24,17.93L17.93,10.24C18.6,11.15 19,12.28 19,13.5M14.6,20.08L17.37,18.93L17.13,22.28L14.6,20.08M18.93,17.38L20.08,14.61L22.28,17.15L18.93,17.38M20.08,12.42L18.94,9.64L22.28,9.88L20.08,12.42M9.63,18.93L12.4,20.08L9.87,22.27L9.63,18.93Z',
+  sun: 'M3.55 19.09L4.96 20.5L6.76 18.71L5.34 17.29M12 6C8.69 6 6 8.69 6 12S8.69 18 12 18 18 15.31 18 12C18 8.68 15.31 6 12 6M20 13H23V11H20M17.24 18.71L19.04 20.5L20.45 19.09L18.66 17.29M20.45 5L19.04 3.6L17.24 5.39L18.66 6.81M13 1H11V4H13M6.76 5.39L4.96 3.6L3.55 5L5.34 6.81L6.76 5.39M1 13H4V11H1M13 20H11V23H13',
+  moon: 'M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z',
+  archive: 'M20 21H4V10H6V19H18V10H20V21M3 3H21V9H3V3M9.5 11H14.5C14.78 11 15 11.22 15 11.5V13H9V11.5C9 11.22 9.22 11 9.5 11M5 5V7H19V5H5Z',
+  alert: 'M13 14H11V9H13M13 18H11V16H13M1 21H23L12 2L1 21Z',
+  sync: 'M12,18A6,6 0 0,1 6,12C6,11 6.25,10.03 6.7,9.2L5.24,7.74C4.46,8.97 4,10.43 4,12A8,8 0 0,0 12,20V23L16,19L12,15M12,4V1L8,5L12,9V6A6,6 0 0,1 18,12C18,13 17.75,13.97 17.3,14.8L18.76,16.26C19.54,15.03 20,13.57 20,12A8,8 0 0,0 12,4Z',
+  rain: 'M6,14.03A1,1 0 0,1 7,15.03C7,15.58 6.55,16.03 6,16.03C3.24,16.03 1,13.79 1,11.03C1,8.27 3.24,6.03 6,6.03C7,3.68 9.3,2.03 12,2.03C15.43,2.03 18.24,4.69 18.5,8.06L19,8.03A4,4 0 0,1 23,12.03C23,14.23 21.21,16.03 19,16.03H18C17.45,16.03 17,15.58 17,15.03C17,14.47 17.45,14.03 18,14.03H19A2,2 0 0,0 21,12.03A2,2 0 0,0 19,10.03H17V9.03C17,6.27 14.76,4.03 12,4.03C9.5,4.03 7.45,5.84 7.06,8.21C6.73,8.09 6.37,8.03 6,8.03A3,3 0 0,0 3,11.03A3,3 0 0,0 6,14.03M12,14.15C12.18,14.39 12.37,14.66 12.56,14.94C13,15.56 14,17.03 14,18C14,19.11 13.1,20 12,20A2,2 0 0,1 10,18C10,17.03 11,15.56 11.44,14.94C11.63,14.66 11.82,14.4 12,14.15M12,11.03L11.5,11.59C11.5,11.59 10.65,12.55 9.79,13.81C8.93,15.06 8,16.56 8,18A4,4 0 0,0 12,22A4,4 0 0,0 16,18C16,16.56 15.07,15.06 14.21,13.81C13.35,12.55 12.5,11.59 12.5,11.59',
+  back: 'M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z',
+  home: 'M21.8,13H20V21H13V17.67L15.79,14.88L16.5,15C17.66,15 18.6,14.06 18.6,12.9C18.6,11.74 17.66,10.8 16.5,10.8A2.1,2.1 0 0,0 14.4,12.9L14.5,13.61L13,15.13V9.65C13.66,9.29 14.1,8.6 14.1,7.8A2.1,2.1 0 0,0 12,5.7A2.1,2.1 0 0,0 9.9,7.8C9.9,8.6 10.34,9.29 11,9.65V15.13L9.5,13.61L9.6,12.9A2.1,2.1 0 0,0 7.5,10.8A2.1,2.1 0 0,0 5.4,12.9A2.1,2.1 0 0,0 7.5,15L8.21,14.88L11,17.67V21H4V13H2.25C1.83,13 1.42,13 1.42,12.79C1.43,12.57 1.85,12.15 2.28,11.72L11,3C11.33,2.67 11.67,2.33 12,2.33C12.33,2.33 12.67,2.67 13,3L17,7V6H19V9L21.78,11.78C22.18,12.18 22.59,12.59 22.6,12.8C22.6,13 22.2,13 21.8,13M7.5,12A0.9,0.9 0 0,1 8.4,12.9A0.9,0.9 0 0,1 7.5,13.8A0.9,0.9 0 0,1 6.6,12.9A0.9,0.9 0 0,1 7.5,12M16.5,12C17,12 17.4,12.4 17.4,12.9C17.4,13.4 17,13.8 16.5,13.8A0.9,0.9 0 0,1 15.6,12.9A0.9,0.9 0 0,1 16.5,12M12,6.9C12.5,6.9 12.9,7.3 12.9,7.8C12.9,8.3 12.5,8.7 12,8.7C11.5,8.7 11.1,8.3 11.1,7.8C11.1,7.3 11.5,6.9 12,6.9Z',
+  bell: 'M10 21H14C14 22.1 13.1 23 12 23S10 22.1 10 21M21 19V20H3V19L5 17V11C5 7.9 7 5.2 10 4.3V4C10 2.9 10.9 2 12 2S14 2.9 14 4V4.3C17 5.2 19 7.9 19 11V17L21 19M17 11C17 8.2 14.8 6 12 6S7 8.2 7 11V18H17V11Z',
+  heat: 'M10 2L7.6 5.4C8.4 5.2 9.2 5 10 5S11.6 5.2 12.4 5.4L10 2M21 13.8V7C21 5.9 20.1 5 19 5S17 5.9 17 7V13.8C16.4 14.4 16 15.2 16 16C16 17.7 17.3 19 19 19S22 17.7 22 16C22 15.1 21.6 14.3 21 13.8M20 8H18V7C18 6.4 18.4 6 19 6S20 6.4 20 7V8M5.5 6.7L1.3 7L3.1 10.8C3.2 10 3.5 9.2 3.9 8.5C4.4 7.8 4.9 7.2 5.5 6.7M10 7C7.2 7 5 9.2 5 12S7.2 17 10 17 15 14.8 15 12 12.8 7 10 7M10 15C8.3 15 7 13.7 7 12S8.3 9 10 9 13 10.3 13 12 11.7 15 10 15M3.2 13.2L1.4 17L5.5 17.4C5 16.9 4.4 16.2 4 15.5C3.5 14.8 3.3 14 3.2 13.2M7.6 18.6L10 22L12.4 18.6C11.6 18.8 10.8 19 10 19C9.1 19 8.3 18.8 7.6 18.6Z',
+  soil: 'M12,3.25C12,3.25 6,10 6,14C6,17.32 8.69,20 12,20A6,6 0 0,0 18,14C18,10 12,3.25 12,3.25M14.47,9.97L15.53,11.03L9.53,17.03L8.47,15.97M9.75,10A1.25,1.25 0 0,1 11,11.25A1.25,1.25 0 0,1 9.75,12.5A1.25,1.25 0 0,1 8.5,11.25A1.25,1.25 0 0,1 9.75,10M14.25,14.5A1.25,1.25 0 0,1 15.5,15.75A1.25,1.25 0 0,1 14.25,17A1.25,1.25 0 0,1 13,15.75A1.25,1.25 0 0,1 14.25,14.5Z',
+  history: 'M13.5,8H12V13L16.28,15.54L17,14.33L13.5,12.25V8M13,3A9,9 0 0,0 4,12H1L4.96,16.03L9,12H6A7,7 0 0,1 13,5A7,7 0 0,1 20,12A7,7 0 0,1 13,19C11.07,19 9.32,18.21 8.06,16.94L6.64,18.36C8.27,20 10.5,21 13,21A9,9 0 0,0 22,12A9,9 0 0,0 13,3',
+  link: 'M10.59,13.41C11,13.8 11,14.44 10.59,14.83C10.2,15.22 9.56,15.22 9.17,14.83C7.22,12.88 7.22,9.71 9.17,7.76V7.76L12.71,4.22C14.66,2.27 17.83,2.27 19.78,4.22C21.73,6.17 21.73,9.34 19.78,11.29L18.29,12.78C18.3,11.96 18.17,11.14 17.89,10.36L18.36,9.88C19.54,8.71 19.54,6.81 18.36,5.64C17.19,4.46 15.29,4.46 14.12,5.64L10.59,9.17C9.41,10.34 9.41,12.24 10.59,13.41M13.41,9.17C13.8,8.78 14.44,8.78 14.83,9.17C16.78,11.12 16.78,14.29 14.83,16.24V16.24L11.29,19.78C9.34,21.73 6.17,21.73 4.22,19.78C2.27,17.83 2.27,14.66 4.22,12.71L5.71,11.22C5.7,12.04 5.83,12.86 6.11,13.65L5.64,14.12C4.46,15.29 4.46,17.19 5.64,18.36C6.81,19.54 8.71,19.54 9.88,18.36L13.41,14.83C14.59,13.66 14.59,11.76 13.41,10.59C13,10.2 13,9.56 13.41,9.17Z',
+  power: 'M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13',
+};
+
+// ---------------------------------------------------------------- markup helpers
+
+class Raw { constructor(text) { this.text = text; } }
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escape = value => String(value).replace(/[&<>"']/g, c => ESCAPES[c]);
+const put = value => value == null || value === false || value === true ? ''
+  : Array.isArray(value) ? value.map(put).join('') : value instanceof Raw ? value.text : escape(value);
+/** Tagged template that escapes every value unless it was itself built with html``. */
+const html = (parts, ...values) =>
+  new Raw(parts.reduce((out, part, i) => out + part + (i < values.length ? put(values[i]) : ''), ''));
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const icon = name => html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const round = (n, digits = 1) => Number(n.toFixed(digits)).toLocaleString('en-AU');
+const yes = on => on ? 'true' : 'false';  // for ARIA states, as html`` drops booleans
+const attr = (on, name) => on ? new Raw(` ${name}`) : '';
+const options = (list, chosen) => list.map(item => {
+  const [value, label] = Array.isArray(item) ? item : [item, item];
+  return html`<option value="${value}"${attr(String(value) === String(chosen ?? ''), 'selected')}>${label}</option>`;
+});
+
+/** Replace an element's content only when it changed, keeping keyboard focus where it was. */
+function paint(element, content) {
+  const text = put(content);
+  if (!element || element.painted === text) return;
+  const active = element.contains(document.activeElement) ? document.activeElement : null;
+  const again = active?.id ? `#${CSS.escape(active.id)}`
+    : active?.dataset.act ? `[data-act="${active.dataset.act}"]${active.dataset.id ? `[data-id="${active.dataset.id}"]` : ''}` : null;
+  element.innerHTML = text;
+  element.painted = text;
+  if (again) $(again, element)?.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- server
+
+/** All requests use relative paths so they stay inside Home Assistant's ingress prefix. */
+async function api(method, path, body) {
+  let response;
+  try {
+    response = await fetch(`./api/${path}`, {
+      method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body),
+      signal: method === 'GET' ? AbortSignal.timeout?.(25000) : undefined,
+    });
+  } catch {
+    throw new Error("Can't reach Garden Manager. Check your connection and try again.");
+  }
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => null);
+  if (response.ok && data !== null) return data;
+  if (response.status === 401) throw new Error('Your Home Assistant session has ended. Reload the page to continue.');
+  throw Object.assign(new Error(typeof data?.detail === 'string' ? data.detail : `Something went wrong (error ${response.status}). Try again.`), { status: response.status });
+}
+
+const S = {
+  status: null, crops: [], crop: new Map(), beds: [], feeds: [], water: null, dash: null,
+  log: { items: [], next: null, bed: '', type: '', turn: 0, busy: false },
+  plants: [], planner: { search: '', family: '', now: false }, harvests: [], period: '',
+  reminders: null,
+  past: { years: 3, crops: [] },  // what grew earlier in the bed that is open
+  lost: null,  // why the page can't be kept up to date, or null
+};
+
+let waterTurn = 0;
+/** Show the result of a watering command. Answers to earlier questions are out of date from here on. */
+const setWater = data => { waterTurn++; S.water = data; };
+
+const load = {
+  async status() { S.status = await api('GET', 'status'); paintStatus(); },
+  async crops() {
+    S.crops = await api('GET', 'crops');
+    for (const crop of S.crops) {
+      crop.good = new Set(crop.companions);
+      crop.poor = new Set(crop.antagonists);
+      S.crop.set(crop.id, crop);  // deleted crops stay, as plants on screen may still refer to them
+    }
+  },
+  async beds() { S.beds = await api('GET', 'beds'); },
+  async plants() {
+    let plants, turn;
+    do {
+      await Plan.saving;
+      turn = Plan.turn;
+      plants = await api('GET', 'plants');
+    } while (turn !== Plan.turn);  // something was moved or planted meanwhile
+    await load.unknown(plants);
+    S.plants = plants.filter(p => S.crop.has(p.crop_id));
+  },
+  async past(bed) {
+    try { S.past = await api('GET', `beds/${bed}/history`); } catch (error) {
+      if (!(error.status < 500)) throw error;
+      S.past = { years: 3, crops: [] };  // the bed is gone, which its page explains
+    }
+  },
+  async feeds() {
+    const feeds = await api('GET', 'feeds');
+    await load.unknown(feeds);
+    S.feeds = feeds;
+  },
+  /** Other devices add crops and beds too. Fetch them again when a record refers to a new one. */
+  async unknown(records) {
+    if (records.some(r => r.crop_id && !S.crop.has(r.crop_id))) await load.crops();
+    if (records.some(r => r.bed_id && !S.beds.some(b => b.id === r.bed_id))) await load.beds();
+  },
+  async water() {
+    const turn = ++waterTurn, data = await api('GET', 'watering');
+    if (turn === waterTurn || !S.water) S.water = data;
+  },
+  async dash() { S.dash = await api('GET', 'dashboard'); },
+  async reminders() { S.reminders = await api('GET', 'reminders'); },
+  async harvests() { S.harvests = await api('GET', 'harvests'); },
+  /** The first page, the next one (more), or what is shown already without getting in the way (quiet). */
+  async log({ more, quiet } = {}) {
+    const { log } = S, shown = log.items.length;
+    if (quiet && (log.busy || shown > 200)) return;
+    const turn = ++log.turn, query = new URLSearchParams({ limit: quiet ? Math.max(30, shown) : 30 });
+    if (log.bed) query.set('bed_id', log.bed);
+    if (log.type) query.set('type', log.type);
+    if (more && log.next) query.set('before', log.next);
+    log.busy = !quiet;
+    try {
+      const page = await api('GET', `activity?${query}`);
+      if (turn !== log.turn) return;  // another filter was chosen meanwhile
+      log.items = more ? [...log.items, ...page.items] : page.items;
+      log.next = page.next;
+    } finally { if (turn === log.turn) log.busy = false; }
+  },
+};
+
+/** For things that may have changed on another device since the page was drawn. */
+function found(item) {
+  if (item) return item;
+  navigate();
+  throw new Error('This page was out of date. It has been refreshed now.');
+}
+
+// ---------------------------------------------------------------- dates and units
+
+const today = () => S.status.today;
+const month = () => Number(today().slice(5, 7));
+const inSeason = crop => crop.sow_months.includes(month()) || crop.transplant_months.includes(month());
+/** How to start a crop this month. */
+const bestStart = crop => !crop.transplant_months.length ? 'seed' : !crop.sow_months.length || crop.transplant_months.includes(month()) ? 'seedling'
+  : crop.sow_months.includes(month()) ? 'seed' : 'seedling';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const noon = day => new Date(`${day}T12:00:00Z`);
+const daysBetween = (from, to) => Math.round((noon(to) - noon(from)) / 864e5);
+const fmtDay = (day, extra = {}) => noon(day).toLocaleDateString('en-AU', {
+  timeZone: 'UTC', day: 'numeric', month: 'short', ...(day.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }), ...extra,
+});
+const zone = () => S.status.time_zone || undefined;
+const localDay = moment => new Date(moment).toLocaleDateString('en-CA', { timeZone: zone() });
+const fmtTime = moment => new Date(moment).toLocaleTimeString('en-AU', { timeZone: zone(), hour: 'numeric', minute: '2-digit' });
+function relDay(day) {
+  const n = daysBetween(today(), day);
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n === -1 ? 'yesterday' : n > 0 ? `in ${n} days` : `${-n} days ago`;
+}
+const relMoment = moment => {
+  const day = localDay(moment);
+  const n = daysBetween(day, today());
+  return `${n === 0 ? 'Today' : n === 1 ? 'Yesterday' : fmtDay(day)} at ${fmtTime(moment)}`;
+};
+
+/** Everything is stored in centimetres, litres and grams. These convert for display and entry. */
+const imperial = () => S.status.options.default_unit === 'imperial';
+const LENGTHS = { cm: 1, m: 100, in: 2.54, ft: 30.48 };
+const unit = {
+  short: cm => imperial() ? `${round(cm / 2.54, 0)} in` : `${round(cm)} cm`,
+  long: cm => imperial() ? `${round(cm / 30.48)} ft` : `${(cm / 100).toFixed(cm % 10 ? 2 : 1)} m`,
+  size: bed => `${unit.long(bed.width_cm)} × ${unit.long(bed.length_cm)}`,
+  volume: litres => imperial() ? `${round(litres / 3.78541)} gal` : `${round(litres)} L`,
+  weight: grams => imperial() ? (grams < 453.6 ? `${round(grams / 28.3495)} oz` : `${round(grams / 453.592)} lb`)
+    : grams < 1000 ? `${round(grams, 0)} g` : `${round(grams / 1000, 2)} kg`,
+  volumeName: () => imperial() ? 'US gallons' : 'litres', toLitres: v => imperial() ? v * 3.78541 : v,
+  yield(grams, bed) {
+    const area = bed.width_cm * bed.length_cm / 1e4;
+    return imperial() ? `${round(grams / 453.592 / area / 10.7639, 2)} lb per sq ft` : `${round(grams / 1000 / area, 2)} kg per m²`;
+  },
+  weightName: () => imperial() ? 'ounces' : 'grams', toGrams: v => imperial() ? v * 28.3495 : v,
+  heat: c => `${round(imperial() ? c * 1.8 + 32 : c, 0)}\u00a0${unit.heatName()}`,  // never split over two lines
+  heatName: () => imperial() ? '°F' : '°C', fromC: c => imperial() ? Number((c * 1.8 + 32).toFixed(1)) : c, toC: v => imperial() ? (v - 32) / 1.8 : v,
+  shortName: () => imperial() ? 'in' : 'cm', toCm: v => imperial() ? v * 2.54 : v,
+  fromCm: cm => imperial() ? Number((cm / 2.54).toFixed(1)) : cm,
+};
+const num = value => value === '' || value == null ? null : Number(value);
+
+const FAMILIES = {
+  // Label, colour slot, leaves, leaf width, and a pale centre where a colour is shared.
+  Brassicaceae: ['Cabbage family', 1, 7, .5], Cucurbitaceae: ['Cucumber family', 2, 5, .7],
+  Amaryllidaceae: ['Onion family', 3, 8, .13], Apiaceae: ['Carrot family', 4, 9, .2],
+  Amaranthaceae: ['Beet family', 5, 6, .42], Asteraceae: ['Daisy family', 6, 9, .46],
+  Fabaceae: ['Bean family', 7, 6, .48], Solanaceae: ['Tomato family', 8, 7, .36],
+  Lamiaceae: ['Mint family', 6, 6, .44, true], Rosaceae: ['Rose family', 8, 5, .58, true],
+  Poaceae: ['Grass family', 4, 6, .16, true], Convolvulaceae: ['Morning glory family', 2, 5, .6, true],
+};
+const family = name => {
+  const [label, slot, leaves, width, core] = FAMILIES[name] ?? [name, 0, 6, .45];
+  return { label, slot, leaves, width, core: Boolean(core) };
+};
+const familyDot = name => html`<span class="dot fam${family(name).slot}${family(name).core ? ' core' : ''}"></span>`;
+
+// ---------------------------------------------------------------- toasts and dialogs
+
+function toast(message, { undo, bad } = {}) {
+  const box = $('#toasts');
+  const item = document.createElement('div');
+  item.className = `toast${bad ? ' bad' : ''}`;
+  item.innerHTML = put(html`<span>${message}</span><button type="button">${undo ? 'Undo' : 'Close'}</button>`);
+  $('button', item).onclick = () => { item.remove(); if (undo) attempt(undo); };
+  box.append(item);
+  if (box.showPopover) { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); }
+  setTimeout(() => { item.remove(); if (!box.children.length && box.matches?.(':popover-open')) box.hidePopover(); }, bad ? 9000 : 6000);
+}
+
+async function attempt(job) {
+  try { return await job(); } catch (error) { toast(error.message, { bad: true }); }
+}
+
+/**
+ * Open a modal form. onSubmit receives an object of form values and may throw to show an error.
+ * Resolves when the dialog closes, whether or not it was submitted.
+ */
+function openDialog({ title, body, submit = 'Save', close = 'Done', danger, wide, extra, onSubmit, setup }) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = wide ? 'wide' : '';
+    dialog.setAttribute('aria-labelledby', 'd-title');
+    dialog.innerHTML = put(html`<form novalidate>
+      <div class="d-head"><h2 id="d-title">${title}</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close">${icon('close')}</button></div>
+      <div class="d-body">${body}<p class="d-error" role="alert" hidden></p></div>
+      <div class="d-foot">${extra}
+        ${onSubmit && html`<button class="btn" type="button" data-close>Cancel</button>
+        <button class="btn main${danger ? ' danger' : ''}" type="submit">${submit}</button>`}
+        ${!onSubmit && html`<button class="btn" type="button" data-close>${close}</button>`}
+      </div></form>`);
+    const form = $('form', dialog), error = $('.d-error', dialog);
+    const fail = message => { error.textContent = message; error.hidden = false; error.scrollIntoView({ block: 'nearest' }); };
+    $$('[data-close]', dialog).forEach(b => b.onclick = () => dialog.close());
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!onSubmit) return dialog.close();
+      const invalid = $$('input, select, textarea', form).find(i => !i.checkValidity());
+      if (invalid) {
+        invalid.focus();
+        const label = invalid.closest('.field, .fieldset')?.querySelector('span, legend')?.textContent;
+        return fail(`${label ? `${label}: ` : ''}${invalid.validationMessage}`);
+      }
+      const data = new FormData(form), values = Object.fromEntries(data);
+      for (const name of new Set($$('[data-list]', form).map(i => i.name))) values[name] = data.getAll(name);
+      const button = $('[type=submit]', form);
+      button.disabled = true;
+      error.hidden = true;
+      try { await onSubmit(values, dialog); dialog.close(); }
+      catch (problem) { fail(problem.message); }
+      finally { button.disabled = false; }
+    };
+    dialog.onclose = () => { dialog.remove(); resolve(); };
+    document.body.append(dialog);
+    setup?.(dialog, form);
+    dialog.showModal();
+    ($('[autofocus]', dialog) ?? $('.d-body input:not([type=hidden]), .d-body select, .d-body textarea, .d-foot .main', dialog))?.focus();
+  });
+}
+
+const confirmDialog = (title, text, submit, onSubmit, danger = true) =>
+  openDialog({ title, body: html`<p>${text}</p>`, submit, danger, onSubmit });
+
+const field = (label, control, hint) => html`<label class="field"><span>${label}</span>${control}${hint && html`<small>${hint}</small>`}</label>`;
+const segment = (name, items, chosen) => html`<div class="seg" role="radiogroup">${items.map(([value, label]) =>
+  html`<label><input type="radio" name="${name}" value="${value}"${attr(value === chosen, 'checked')}><span>${label}</span></label>`)}</div>`;
+const bedOptions = (chosen, none) => options([...(none ? [['', none]] : []), ...S.beds.map(b => [b.id, b.name])], chosen);
+
+/** Searchable dropdown of Home Assistant entities, filled live from /api/states. */
+let comboCount = 0;
+const comboBox = (name, label, value, hint) => {
+  const id = `combo${++comboCount}`;
+  return html`<div class="field"><span id="${id}-label">${label}</span>
+    <div class="combo" data-combo="${id}">
+      <input type="hidden" name="${name}" value="${value}">
+      <input id="${id}" type="text" role="combobox" autocomplete="off" spellcheck="false" aria-expanded="false" aria-autocomplete="list"
+        aria-controls="${id}-list" aria-labelledby="${id}-label" placeholder="Search by name or entity ID" value="${value}">
+      <button class="icon-btn" type="button" aria-label="Clear ${label}"${attr(!value, 'hidden')}>${icon('close')}</button>
+      <ul class="options" id="${id}-list" role="listbox" aria-labelledby="${id}-label" hidden></ul>
+    </div>${hint && html`<small>${hint}</small>`}</div>`;
+};
+
+/** domains says which entities each box offers, and likely which device class to put first. */
+async function wireCombos(root, domains, likely = {}) {
+  const boxes = $$('[data-combo]', root).map(box => {
+    const [hidden, input] = $$('input', box), list = $('ul', box), clear = $('button', box);
+    const own = { hidden, input, list, clear, entities: null, error: '', shown: [], at: -1, typed: false };
+    const describe = () => own.entities?.find(e => e.entity_id === hidden.value)?.name ?? hidden.value;
+    const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); own.at = -1; };
+    const settle = () => { own.typed = false; input.value = describe(); };
+    const choose = entity => { hidden.value = entity?.entity_id ?? ''; settle(); clear.hidden = !entity; close(); };
+    const reveal = () => [list, input].forEach(e => e.scrollIntoView({ block: 'nearest' }));
+    const show = () => {
+      const words = own.typed ? input.value.toLowerCase().split(/\s+/).filter(Boolean) : [];
+      const all = (own.entities ?? []).filter(e => words.every(w => `${e.name} ${e.entity_id}`.toLowerCase().includes(w)));
+      own.shown = all.slice(0, 80);
+      own.at = Math.min(own.at, own.shown.length - 1);
+      list.innerHTML = put(own.shown.length ? own.shown.map((e, i) => html`<li role="option" id="${input.id}-${i}" data-i="${i}" aria-selected="${yes(i === own.at)}">
+          <span>${e.name}<code>${e.entity_id}</code></span><span class="muted small">${e.state}${e.unit && ` ${e.unit}`}</span></li>`).concat(all.length > 80
+          ? html`<li class="muted small">${all.length - 80} more. Type part of a name to find them.</li>` : [])
+        : html`<li class="muted">${own.error || (own.entities ? 'No matching entities' : 'Loading from Home Assistant…')}</li>`);
+      if (list.hidden) { list.hidden = false; reveal(); }
+      input.setAttribute('aria-expanded', 'true');
+      if (own.at >= 0) { input.setAttribute('aria-activedescendant', `${input.id}-${own.at}`); $(`[data-i="${own.at}"]`, list).scrollIntoView({ block: 'nearest' }); }
+    };
+    input.onfocus = () => { input.select(); show(); };
+    input.oninput = () => { own.typed = true; own.at = -1; show(); };
+    input.onblur = () => { settle(); close(); };
+    input.onkeydown = event => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        own.at = Math.max(0, Math.min(own.shown.length - 1, own.at + (event.key === 'ArrowDown' ? 1 : -1)));
+        show();
+      } else if (event.key === 'Enter' && !list.hidden) { event.preventDefault(); if (own.shown[own.at]) choose(own.shown[own.at]); }
+      else if (event.key === 'Escape' && !list.hidden) { event.preventDefault(); event.stopPropagation(); settle(); close(); }
+    };
+    list.onpointerdown = event => event.preventDefault();  // keep focus in the text box
+    list.onclick = event => { const row = event.target.closest('[data-i]'); if (row) choose(own.shown[row.dataset.i]); };
+    clear.onclick = () => { choose(null); input.focus(); };
+    own.refresh = () => {
+      if (!own.typed) settle();
+      if (document.activeElement !== input) return;
+      if (!own.typed) input.select();
+      show();
+      reveal();
+    };
+    return own;
+  });
+  let entities = [], error = '';
+  try { entities = await api('GET', 'ha/states?domains=switch,valve,script,binary_sensor,sensor,weather'); } catch (problem) { error = problem.message; }
+  for (const box of boxes) {
+    const wanted = domains[box.hidden.name], first = e => e.device_class === likely[box.hidden.name] ? 0 : 1;
+    box.entities = entities.filter(e => wanted.includes(e.entity_id.split('.')[0])).sort((a, b) => first(a) - first(b));
+    box.error = error;
+    box.refresh();
+  }
+}
+
+// ---------------------------------------------------------------- drawing a bed
+
+const GRID = 10;
+const tapWord = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
+const rosettes = new Map();
+
+/** A plant seen from above, one unit in radius: a ring of leaves with a smaller ring on top. */
+function rosette(leaves, width) {
+  const key = `${leaves}/${width}`;
+  if (!rosettes.has(key)) {
+    const ring = (size, turn) => Array.from({ length: leaves }, (_, i) => {
+      const angle = Math.PI * 2 * (i + turn) / leaves - Math.PI / 2;
+      const at = (along, across) => [Math.cos(angle) * along - Math.sin(angle) * across, Math.sin(angle) * along + Math.cos(angle) * across].map(v => (v * size).toFixed(3)).join(' ');
+      return `M0 0C${at(.3, width)} ${at(.8, width * .9)} ${at(1, 0)}C${at(.8, -width * .9)} ${at(.3, -width)} 0 0Z`;
+    }).join('');
+    rosettes.set(key, [ring(1, 0), ring(.6, .5)]);
+  }
+  return rosettes.get(key);
+}
+
+const link = (a, b) => S.crop.get(a)?.good.has(b) ? 'good' : S.crop.get(a)?.poor.has(b) ? 'bad' : null;
+
+/** Plants touching, overlapping or within one grid step of the given one. */
+function neighbours(plant, plants) {
+  const own = S.crop.get(plant.crop_id).spacing_cm / 2, found = [];
+  for (const other of plants) {
+    if (other.id === plant.id) continue;
+    const reach = own + S.crop.get(other.crop_id).spacing_cm / 2;
+    const distance = Math.hypot(plant.x_cm - other.x_cm, plant.y_cm - other.y_cm);
+    if (distance - reach > GRID) continue;
+    found.push({ plant: other, kind: link(plant.crop_id, other.crop_id), close: distance < reach * .9, distance, reach });
+  }
+  return found;
+}
+const verdict = near => near.some(n => n.kind === 'bad') ? 'bad' : near.some(n => n.close) ? 'close' : near.some(n => n.kind === 'good') ? 'good' : '';
+
+/** Companions, antagonists and crowding in a bed, one line per pair of crops. */
+function pairsIn(plants) {
+  const pairs = new Map();
+  for (const plant of plants) for (const near of neighbours(plant, plants)) {
+    for (const kind of [near.kind, near.close && 'close']) {
+      if (kind) pairs.set(kind + [plant.crop_id, near.plant.crop_id].sort(), { kind, names: [...new Set([plant.crop_name, near.plant.crop_name])].sort() });
+    }
+  }
+  const order = { bad: 0, close: 1, good: 2 };
+  return [...pairs.values()].sort((a, b) => order[a.kind] - order[b.kind]);
+}
+
+const yearsBefore = (day, years) => `${String(Number(day.slice(0, 4)) - years).padStart(4, '0')}${day.slice(4)}`;
+/** Earlier crops of this family in the open bed that are too recent for it to return on this day. */
+const tooSoon = (name, day) => S.past.crops.filter(e => e.family === name && e.ended_on <= day && e.ended_on > yearsBefore(day, S.past.years));
+const toArea = (area, { x_cm: x, y_cm: y }) => Math.hypot(Math.max(area.x_cm - x, 0, x - area.x_cm - area.width_cm), Math.max(area.y_cm - y, 0, y - area.y_cm - area.length_cm));
+
+/** Which of those grew where this plant stands, or would stand. The latest comes first. */
+function grewHere(plant, day = plant.planted_on) {
+  const crop = S.crop.get(plant.crop_id), radius = crop.spacing_cm / 2;
+  return tooSoon(crop.family, day).filter(e => e.area ? toArea(e.area, plant) < radius * .9
+    : e.spots.some(([x, y]) => Math.hypot(plant.x_cm - x, plant.y_cm - y) < (radius + e.spacing_cm / 2) * .9));
+}
+
+/** What could go in this spot now, best first, with what speaks for it and against it. */
+function fitting(spot, plants, bed) {
+  const found = [];
+  for (const crop of S.crops.filter(inSeason)) {
+    const plant = { ...spot, id: 0, crop_id: crop.id }, near = neighbours(plant, plants), [before] = grewHere(plant, today());
+    if (near.some(n => n.close)) continue;
+    const names = kind => [...new Set(near.filter(n => n.kind === kind).map(n => n.plant.crop_name))].join(', ');
+    found.push({ crop, good: names('good'), against: [
+      names('bad') && `Keep away from ${names('bad')}`,
+      before && `${before.crop_name} grew here until ${fmtDay(before.ended_on)}`,
+      crop.sun === 'Full Sun' ? bed.sun !== 'Full Sun' && 'Prefers full sun' : bed.sun === 'Full Shade' && 'Needs some sun',
+    ].filter(Boolean) });
+  }
+  return found.sort((a, b) => a.against.length - b.against.length || Boolean(b.good) - Boolean(a.good) || b.crop.spacing_cm - a.crop.spacing_cm);
+}
+/** The widest crop that has room in a spot. */
+const roomAt = (spot, plants) => Math.min(...plants.map(p => 2 * (Math.hypot(p.x_cm - spot.x_cm, p.y_cm - spot.y_cm) / .9 - S.crop.get(p.crop_id).spacing_cm / 2)));
+
+function growth(plant) {
+  const total = daysBetween(plant.planted_on, plant.harvest_from);
+  return Math.max(0, Math.min(1, daysBetween(plant.planted_on, today()) / Math.max(1, total)));
+}
+
+const shortName = (name, room) => name.length <= room ? name : name.split(' ').at(-1).length <= room ? name.split(' ').at(-1) : null;
+
+function plantMarks(plant, scale, { near = [], selected, ghost, thumb } = {}) {
+  const crop = S.crop.get(plant.crop_id), kin = family(crop.family), px = 1 / scale;
+  const radius = crop.spacing_cm / 2, status = verdict(near);
+  const leaf = radius * (ghost ? .5 : .38 + .5 * growth(plant)), wide = radius * scale;
+  const label = shortName(crop.name, Math.floor(wide * 2 / 7.2)) ?? (wide > 9 ? crop.name.slice(0, 2) : null);
+  const kinds = [near.some(n => n.kind === 'bad') && 'bad', near.some(n => n.kind === 'good') && 'good'].filter(Boolean);
+  const size = Math.max(5.5, Math.min(9, wide * .42)) * px;
+  return html`<circle class="reach" r="${radius}" stroke-width="${(status ? 2.4 : 1.2) * px}"${status === 'close' && html` stroke-dasharray="${4 * px} ${3 * px}"`}/>
+    ${selected && html`<circle class="halo" r="${radius + 4 * px}" stroke-width="${2 * px}"/>`}
+    ${rosette(kin.leaves, kin.width).map(ring => html`<path class="leaf" d="${ring}" transform="scale(${leaf})" stroke-width="${Math.min(1.1 * px, leaf * .09) / leaf}"/>`)}
+    ${kin.core && html`<circle class="heart" r="${leaf * .26}"/>`}
+    ${!thumb && html`<circle r="${Math.max(radius, 14 * px)}" fill="transparent"/>`}
+    ${!thumb && label && html`<text class="name" text-anchor="middle" y="${wide > 24 ? radius * .62 + 4 * px : 4 * px}" font-size="${(wide > 24 ? 12.5 : 11) * px}" stroke-width="${3.5 * px}">${label}</text>`}
+    ${!thumb && kinds.map((kind, i) => html`<g class="badge ${kind}" transform="translate(${radius * .72 - i * size * 2.1} ${-radius * .72})">
+      <circle r="${size}" stroke="var(--soil)" stroke-width="${1.5 * px}"/>
+      <path stroke-width="${size * .3}" d="${kind === 'bad' ? `M0 ${-size * .5}V${size * .08}M0 ${size * .5}V${size * .52}` : `M${-size * .45} 0L${-size * .1} ${size * .35}L${size * .48} ${-size * .35}`}"/></g>`)}`;
+}
+
+function plantLabel(plant, near) {
+  const names = kind => [...new Set(near.filter(n => n.kind === kind).map(n => n.plant.crop_name))].join(', ');
+  return [`${plant.crop_name}, ${unit.short(plant.x_cm)} across, ${unit.short(plant.y_cm)} down.`,
+    names('bad') && `Poor neighbour: ${names('bad')}.`, names('good') && `Good next to ${names('good')}.`,
+    near.some(n => n.close) && 'Too close to another plant.'].filter(Boolean).join(' ');
+}
+
+/** Draw a bed to scale. One SVG unit is one centimetre. */
+function drawBed(bed, plants, scale, { thumb, selected, past = [] } = {}) {
+  const px = 1 / scale, W = bed.width_cm, L = bed.length_cm;
+  const wall = thumb ? 4 : 5, left = thumb ? wall : wall + 56 * px, top = thumb ? wall : wall + 24 * px, end = wall + (thumb ? 0 : 6 * px);
+  const width = W + left + end, height = L + top + end;
+  const lines = (size, step, vertical) => Array.from({ length: Math.ceil(size / step) - 1 }, (_, i) => (i + 1) * step)
+    .map(at => html`<line class="d-grid${at % 50 === 0 ? ' major' : ''}" stroke-width="${px}" x1="${vertical ? at : 0}" x2="${vertical ? at : W}" y1="${vertical ? 0 : at}" y2="${vertical ? L : at}"/>`);
+  const ruler = (size, vertical) => {
+    const step = imperial() ? 30.48 : GRID, every = imperial() ? 1 : [2, 5, 10, 20].find(n => n * GRID * scale >= 46) ?? 50;
+    return Array.from({ length: Math.floor(size / step + 1e-6) + 1 }, (_, i) => {
+      const at = i * step, named = i % every === 0, length = (named ? 7 : 4) * px, edge = -wall - 3 * px;
+      const text = imperial() ? `${i} ft` : at < 100 ? `${at} cm` : `${at / 100} m`;
+      return html`<line class="d-rule" stroke-width="${px}" x1="${vertical ? edge : at}" x2="${vertical ? edge - length : at}" y1="${vertical ? at : edge}" y2="${vertical ? at : edge - length}"/>
+        ${named && html`<text class="d-text" font-size="${11 * px}" text-anchor="${vertical ? 'end' : at === 0 ? 'start' : at > size - 12 * px ? 'end' : 'middle'}" x="${vertical ? edge - 9 * px : at}" y="${vertical ? Math.max(at + 4 * px, 4 * px) : edge - 9 * px}">${i === 0 ? '0' : text}</text>`}`;
+    });
+  };
+  const chosen = plants.find(p => p.id === selected);
+  return html`<svg width="${width * scale}" height="${height * scale}" viewBox="${-left} ${-top} ${width} ${height}"
+      ${thumb ? html`aria-hidden="true"` : html`role="group" aria-label="${bed.name} plan, ${unit.size(bed)}"`}>
+    <rect class="d-timber" x="${-wall}" y="${-wall}" width="${W + wall * 2}" height="${L + wall * 2}" rx="1.5" stroke-width="${px}"/>
+    ${[[-wall, -wall], [W, -wall], [-wall, L], [W, L]].map(([x, y]) => html`<rect class="d-post" x="${x}" y="${y}" width="${wall}" height="${wall}" rx="1"/>`)}
+    <rect class="d-soil" width="${W}" height="${L}"/>
+    ${!thumb && html`${lines(W, GRID, true)}${lines(L, GRID, false)}${ruler(W, false)}${ruler(L, true)}`}
+    ${past.length > 0 && html`<clipPath id="in-bed"><rect width="${W}" height="${L}"/></clipPath>
+      <pattern id="hatch" width="${8 * px}" height="${8 * px}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="d-hatch" y2="${8 * px}" stroke-width="${5 * px}"/></pattern>
+      <g class="d-past" fill="url(#hatch)" stroke-width="${1.5 * px}" clip-path="url(#in-bed)">${past.map(e => e.area ? html`<rect x="${e.area.x_cm}" y="${e.area.y_cm}" width="${e.area.width_cm}" height="${e.area.length_cm}"/>`
+        : e.spots.map(([x, y]) => html`<circle cx="${x}" cy="${y}" r="${Math.max(e.spacing_cm, GRID) / 2}"/>`))}</g>`}
+    ${chosen && ties(chosen, neighbours(chosen, plants), px)}
+    ${thumb && html`<clipPath id="soil-${bed.id}"><rect width="${W}" height="${L}"/></clipPath>`}
+    <g${thumb && html` clip-path="url(#soil-${bed.id})"`}>${plants.map(p => {
+      const near = thumb ? [] : neighbours(p, plants);
+      return html`<g id="plant-${thumb ? 't' : ''}${p.id}" class="plant fam${family(S.crop.get(p.crop_id).family).slot}${near.length && verdict(near) ? ` is-${verdict(near)}` : ''}${p.id === selected ? ' sel' : ''}"
+        transform="translate(${p.x_cm} ${p.y_cm})" ${!thumb && html`data-plant="${p.id}" tabindex="0" role="button" aria-label="${plantLabel(p, near)}"`}>${plantMarks(p, scale, { near, thumb, selected: p.id === selected })}</g>`;
+    })}</g>
+    ${!thumb && html`<g id="ghosts"></g>`}
+  </svg>`;
+}
+
+const ties = (plant, near, px) => near.filter(n => n.kind).map(n =>
+  html`<line class="tie ${n.kind}" x1="${plant.x_cm}" y1="${plant.y_cm}" x2="${n.plant.x_cm}" y2="${n.plant.y_cm}" stroke-width="${3 * px}"${n.kind === 'bad' && html` stroke-dasharray="${7 * px} ${6 * px}"`}/>`);
+
+const compass = bed => {
+  const turn = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].indexOf(bed.orientation) * 45;
+  return html`<svg width="40" height="40" viewBox="-20 -20 40 40" role="img" aria-label="The top edge faces ${bed.orientation}">
+  <g transform="rotate(${-turn})"><path d="M0-8L4.5 8L0 5L-4.5 8Z" fill="var(--bad)"/>
+    <text transform="translate(0 -14) rotate(${turn})" y="3.2" text-anchor="middle" font-size="9" font-weight="700" fill="var(--ink)">N</text></g></svg>`;
+};
+
+// ---------------------------------------------------------------- bed editor
+
+const Plan = {
+  bed: null, scale: 2, tool: null, selected: null, method: 'seedling', search: '',
+  date: null,  // null stands for today, whichever day that is when something gets planted
+  hover: null, row: null, drag: null, keys: null, draggedAt: -1000,
+  spot: null, tap: null, preview: null, allFits: false,  // an empty spot to find a crop for, and the crop that is tried out in it
+  shown: null, allPast: false,  // the earlier crop that is marked on the plan, and whether the whole list is open
+  moves: [], saving: null,  // moves that still have to be saved, oldest first, and the job that does it
+  turn: 0,  // counts changes to the plants, so that an older list isn't put over them
+
+  get plants() { return S.plants.filter(p => p.bed_id === this.bed?.id); },
+  get step() { return Math.ceil(S.crop.get(this.tool).spacing_cm / GRID) * GRID; },
+  get day() { return this.date ?? today(); },
+
+  open(bed) {
+    if (this.bed?.id !== bed.id) Object.assign(this, { tool: null, selected: null, spot: null, keys: null, date: null, shown: null, allPast: false });
+    if (!S.crops.some(c => c.id === this.tool)) this.tool = null;  // deleted since it was picked
+    this.bed = bed;
+  },
+  snap(value, size) { return Math.max(GRID, Math.min(Math.floor((size - 1) / GRID) * GRID, Math.round(value / GRID) * GRID)); },
+  point(event) {
+    const svg = $('#plan svg'), at = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    const inside = at.x >= -8 && at.y >= -8 && at.x <= this.bed.width_cm + 8 && at.y <= this.bed.length_cm + 8;
+    return { raw: at, inside, x_cm: this.snap(at.x, this.bed.width_cm), y_cm: this.snap(at.y, this.bed.length_cm) };
+  },
+  at(spot, except) { return this.plants.find(p => p.id !== except && Math.abs(p.x_cm - spot.x_cm) < 1 && Math.abs(p.y_cm - spot.y_cm) < 1); },
+  taken(spot, except) { return Boolean(this.at(spot, except)); },
+  select(id) { this.selected = id; this.spot = null; this.draw(); },
+
+  /** Show what fits in an empty spot, or stop when it is chosen again. */
+  ask({ x_cm, y_cm }) {
+    const there = this.at({ x_cm, y_cm });
+    if (there) return this.select(there.id);
+    this.spot = this.spot?.x_cm === x_cm && this.spot.y_cm === y_cm ? null : { x_cm, y_cm };
+    this.preview = null;
+    this.allFits = false;
+    this.draw();
+    if (this.spot) this.reveal('#inspector');
+  },
+  /** On a phone the plan and its details are below each other, so go to the one that matters now. */
+  reveal(selector) {
+    if (innerWidth <= 760) $(selector)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  },
+
+  /** Spots for a click, or for a straight row when the pointer was dragged. */
+  spots() {
+    if (!this.row) return this.hover ? [this.hover] : [];
+    const { from, to } = this.row, dx = to.x_cm - from.x_cm, dy = to.y_cm - from.y_cm, across = Math.abs(dx) >= Math.abs(dy);
+    const run = across ? dx : dy, count = Math.floor(Math.abs(run) / this.step) + 1;
+    return Array.from({ length: count }, (_, i) => {
+      const along = Math.sign(run) * i * this.step;
+      return { x_cm: from.x_cm + (across ? along : 0), y_cm: from.y_cm + (across ? 0 : along) };
+    }).filter(spot => !this.taken(spot));
+  },
+
+  draw() {
+    const box = $('#plan');
+    if (!box || !this.bed) return;
+    const room = Math.max(220, box.clientWidth - 16 - 66), tall = Math.max(320, Math.min(innerHeight * .7, 760));
+    this.scale = Math.max(.35, Math.min(room / (this.bed.width_cm + 10), tall / (this.bed.length_cm + 10), 5));
+    const past = this.tool ? tooSoon(S.crop.get(this.tool).family, this.day) : this.earlier().find(line => line.key === this.shown)?.entries;
+    paint(box, drawBed(this.bed, this.plants, this.scale, { selected: this.selected, past }));
+    box.classList.toggle('placing', Boolean(this.tool));
+    paint($('#inspector'), this.inspector());
+    this.drawGhosts();
+  },
+
+  drawGhosts() {
+    const layer = $('#ghosts');
+    if (!layer) return;
+    let message = '';
+    const show = (plant, near) => html`<g class="ghost">${ties(plant, near, 1 / this.scale)}<g class="plant fam${family(S.crop.get(plant.crop_id).family).slot}${verdict(near) && ` is-${verdict(near)}`}"
+      transform="translate(${plant.x_cm} ${plant.y_cm})">${plantMarks(plant, this.scale, { near, ghost: true })}</g></g>`;
+    if (this.tool) {
+      const spots = this.spots(), near = [], before = [];
+      layer.innerHTML = put(spots.map(spot => {
+        const plant = { ...spot, id: 0, crop_id: this.tool }, found = neighbours(plant, this.plants);
+        near.push(...found);
+        before.push(...grewHere(plant, this.day));
+        return show(plant, found);
+      }));
+      message = near.length || before.length ? this.describe(near, before, S.crop.get(this.tool)) : this.row && spots.length > 1 ? html`Let go to plant ${plural(spots.length, 'plant')} in a row.` : '';
+      if (!spots.length && (this.hover || this.row)) message = html`<span class="bad">Something is already planted there.</span>`;
+    } else if (this.drag?.moved) {
+      const plant = { ...this.drag.plant, x_cm: this.drag.to.x_cm, y_cm: this.drag.to.y_cm };
+      const near = neighbours(plant, this.plants), before = grewHere(plant);
+      layer.innerHTML = put(show(plant, near));
+      message = this.taken(plant, plant.id) ? html`<span class="bad">Something is already planted there.</span>` : near.length || before.length ? this.describe(near, before, S.crop.get(plant.crop_id)) : html`Let go to move ${plant.crop_name}.`;
+    } else {
+      const spot = this.spot ?? (document.activeElement === $('#plan') && this.keys), px = 1 / this.scale;
+      const plant = spot && this.preview && { ...spot, id: 0, crop_id: this.preview }, room = spot && Math.min(roomAt(spot, this.plants), 2 * Math.max(this.bed.width_cm, this.bed.length_cm));
+      layer.innerHTML = put(plant ? show(plant, neighbours(plant, this.plants)) : spot && html`<g class="spot" transform="translate(${spot.x_cm} ${spot.y_cm})">
+        ${room > 0 && room <= 150 && html`<circle class="room" r="${room / 2}" stroke-width="1.5"/>`}<circle class="pin" r="${11 * px}" stroke-width="${2 * px}"/><path stroke-width="${2 * px}" d="M${-5 * px} 0H${5 * px}M0 ${-5 * px}V${5 * px}"/></g>`);
+    }
+    paint($('#plan-says'), message || this.hint());
+  },
+
+  describe(near, before = [], crop) {
+    const last = before.reduce((a, b) => a && a.ended_on >= b.ended_on ? a : b, null);
+    const names = kind => [...new Set(near.filter(n => n.kind === kind).map(n => n.plant.crop_name))].join(', ');
+    const tight = near.find(n => n.close);
+    return html`${names('bad') && html`<span class="bad">Keep away from ${names('bad')}. </span>`}
+      ${tight && html`<span class="close">Too close to ${tight.plant.crop_name}: ${unit.short(tight.distance)} apart, needs ${unit.short(tight.reach)}. </span>`}
+      ${last && html`<span class="close">${last.crop_name}${last.crop_id !== crop.id && ', from the same family,'} grew here until ${fmtDay(last.ended_on)}. </span>`}
+      ${names('good') && html`<span class="good">Good next to ${names('good')}.</span>`}` ;
+  },
+
+  hint() {
+    if (!this.tool) return this.plants.length ? `Select a plant for details or drag it to move. ${tapWord} an empty spot to see what fits there.`
+      : `Choose a crop, then ${tapWord.toLowerCase()} the bed to plant it. Or ${tapWord.toLowerCase()} a spot first to see what fits there.`;
+    const crop = S.crop.get(this.tool);
+    const [last] = tooSoon(crop.family, this.day);
+    return html`${tapWord} to plant ${crop.name}, ${unit.short(crop.spacing_cm)} apart. Drag to plant a row.
+      ${last && html` <span class="close">The same family grew in the shaded part until ${fmtDay(last.ended_on)}.</span>`}`;
+  },
+
+  /** Earlier crops, one line for each planting, as its plants may have left on different days. */
+  earlier() {
+    const lines = new Map();
+    for (const e of S.past.crops) {
+      const key = e.id ? `hand${e.id}` : `${e.crop_id}/${e.planted_on}`;
+      if (lines.has(key)) lines.get(key).entries.push(e); else lines.set(key, { ...e, key, entries: [e] });
+    }
+    return [...lines.values()];
+  },
+
+  rotation() {
+    const clashes = new Map(), lines = this.earlier(), short = this.allPast ? lines : lines.slice(0, 5);
+    for (const plant of this.plants) {
+      const [last] = grewHere(plant), key = last && `${plant.crop_id}/${last.crop_id}`;
+      if (last && !(clashes.get(key)?.last.ended_on >= last.ended_on)) clashes.set(key, { name: plant.crop_name, last });
+    }
+    const count = line => line.entries.reduce((n, e) => n + (e.spots?.length ?? 0), 0);
+    return html`<div class="pane"><h2>Crop rotation</h2>
+      ${clashes.size > 0 && html`<ul class="pairs">${[...clashes.values()].map(({ name, last }) => html`<li class="close">${icon('history')}<span>${name} is where ${last.crop_name === name ? 'it' : last.crop_name} grew until ${fmtDay(last.ended_on)}</span></li>`)}</ul>`}
+      ${lines.length ? html`<ul class="earlier">${short.map(line => html`<li><button type="button" class="line" data-act="show-past" data-id="${line.key}" aria-pressed="${yes(this.shown === line.key)}" title="Show where it grew">${familyDot(line.family)}
+          <span>${line.crop_name}${count(line) > 1 && ` × ${count(line)}`} <span class="muted small">until ${fmtDay(line.ended_on)}</span></span></button>
+          ${line.id && html`<button type="button" class="icon-btn" data-act="delete-past" data-id="${line.id}" aria-label="Delete ${line.crop_name}, until ${fmtDay(line.ended_on)}">${icon('trash')}</button>`}</li>`)}</ul>
+          ${short.length < lines.length && html`<button type="button" class="btn quiet" data-act="all-past">Show all ${lines.length}</button>`}`
+        : html`<p class="muted small" style="margin-top:6px">Plants that grew here for two weeks or more are listed once you remove them.</p>`}
+      <button type="button" class="btn quiet" data-act="add-past" style="margin-left:-10px">${icon('plus')}Add an earlier crop</button>
+      ${lines.length > 0 && field('Warn if the same family returns', html`<select id="rotation-years" data-change="rotation-years" style="font-size:14px;min-height:36px;padding:5px 10px">${options([[0, 'Never'], ...[1, 2, 3, 4, 5].map(n => [n, `Within ${plural(n, 'year')}`])], S.past.years)}</select>`)}</div>`;
+  },
+
+  fits() {
+    const { spot } = this, all = fitting(spot, this.plants, this.bed), list = this.allFits ? all : all.slice(0, 8), room = roomAt(spot, this.plants);
+    const row = ({ crop, good, against }) => {
+      const seed = bestStart(crop) === 'seed';
+      return html`<li data-fit="${crop.id}">${familyDot(crop.family)}<span><button type="button" class="name" data-act="crop" data-id="${crop.id}">${crop.name}</button>
+        <small class="muted">${seed ? 'Seed' : 'Seedling'}, ${unit.short(crop.spacing_cm)} apart</small>${good && html`<small class="good">Good next to ${good}</small>`}${against.map(text => html`<small class="close">${text}</small>`)}</span>
+        <button type="button" class="btn" data-act="plant-here" data-id="${crop.id}" aria-label="${seed ? 'Sow' : 'Plant'} ${crop.name} here">${seed ? 'Sow' : 'Plant'}</button></li>`;
+    };
+    const group = (title, items) => items.length > 0 && html`${title && html`<h3 style="margin-top:12px;color:var(--ink2)">${title}</h3>`}<ul class="fits checks">${items.map(row)}</ul>`;
+    const good = list.filter(f => !f.against.length), rest = list.filter(f => f.against.length);
+    return html`<div class="pane"><div class="split"><h2>What fits here</h2><button class="icon-btn" data-act="close-fits" aria-label="Close suggestions">${icon('close')}</button></div>
+      <p class="muted small">${unit.short(spot.x_cm)} across, ${unit.short(spot.y_cm)} down. ${room > 150 ? 'Plenty of room.' : room >= Math.min(...S.crops.map(c => c.spacing_cm)) ? `Room for crops up to ${unit.short(Math.floor(room))} wide.` : 'No room left.'}</p>
+      ${all.length ? html`${group('', good)}${group('With a catch', rest)}` : html`<p style="margin-top:10px">Nothing that suits ${MONTHS[month() - 1]} fits here. Try another spot, or choose any crop from the list.</p>`}
+      ${list.length < all.length && html`<button type="button" class="btn quiet" data-act="all-fits">Show all ${all.length}</button>`}</div>`;
+  },
+
+  inspector() {
+    const plant = this.plants.find(p => p.id === this.selected);
+    if (!plant && this.spot) return this.fits();
+    if (!plant) {
+      const pairs = pairsIn(this.plants), kin = [...new Set(this.plants.map(p => S.crop.get(p.crop_id).family))];
+      const words = { bad: 'are poor neighbours', close: 'are planted too close', good: 'help each other' };
+      return html`<div class="pane"><h2>Neighbours</h2>
+          ${pairs.length ? html`<ul class="pairs">${pairs.map(p => html`<li class="${p.kind}">${icon(p.kind === 'good' ? 'check' : 'alert')}<span>${p.names.length > 1 ? `${p.names.join(' and ')} ${words[p.kind]}` : p.kind === 'close' ? `${p.names[0]} plants are too close together` : `${p.names[0]} plants ${words[p.kind]}`}</span></li>`)}</ul>`
+            : html`<p class="muted small" style="margin-top:6px">${this.plants.length ? 'No companions or conflicts between plants that touch.' : 'Companions and conflicts appear here once plants sit side by side.'}</p>`}</div>
+        ${kin.length > 0 && html`<div class="pane"><h2>Plant families</h2><ul class="pairs">${kin.sort().map(name => html`<li>${familyDot(name)}<span>${family(name).label}
+          <span class="muted small">${[...new Set(this.plants.filter(p => S.crop.get(p.crop_id).family === name).map(p => p.crop_name))].join(', ')}</span></span></li>`)}</ul></div>`}
+        ${this.rotation()}
+        ${this.bed.notes && html`<div class="pane"><h2>Bed notes</h2><p class="small" style="margin-top:6px;white-space:pre-line">${this.bed.notes}</p></div>`}`;
+    }
+    const near = neighbours(plant, this.plants), before = grewHere(plant), days = daysBetween(plant.planted_on, today()), left = daysBetween(today(), plant.harvest_from);
+    return html`<div class="pane"><div class="split"><h2>${plant.crop_name}</h2>
+        <button class="icon-btn" data-act="deselect" aria-label="Close plant details">${icon('close')}</button></div>
+        ${plant.variety && html`<p class="muted">${plant.variety}</p>`}
+        <dl class="facts">
+          <dt>${plant.method === 'seed' ? 'Sown' : 'Planted'}</dt><dd>${fmtDay(plant.planted_on)}</dd>
+          <dt>Age</dt><dd>${days < 0 ? `Starts ${relDay(plant.planted_on)}` : `${plural(days, 'day')} since ${plant.method === 'seed' ? 'sowing' : 'planting'}`}</dd>
+          <dt>Harvest</dt><dd>${fmtDay(plant.harvest_from)} to ${fmtDay(plant.harvest_to)}<br>
+            <span class="muted small">${left > 0 ? `Estimated, starts ${relDay(plant.harvest_from)}` : today() <= plant.harvest_to ? 'Should be ready now' : 'Past its usual window'}</span></dd>
+          <dt>Position</dt><dd>${unit.short(plant.x_cm)} across, ${unit.short(plant.y_cm)} down</dd>
+          <dt>Notes</dt><dd style="white-space:pre-line">${plant.notes || html`<span class="muted">None</span>`}</dd></dl>
+        ${near.length + before.length > 0 && html`<p class="small checks" style="margin-top:10px">${this.describe(near, before, S.crop.get(plant.crop_id))}</p>`}</div>
+      <div class="pane stack">
+        <button class="btn main" data-act="harvest" data-id="${plant.id}">${icon('basket')}Log harvest</button>
+        <button class="btn" data-act="edit-plant" data-id="${plant.id}">${icon('pencil')}Edit details and notes</button>
+        <button class="btn" data-act="remove-plant" data-id="${plant.id}">${icon('archive')}Remove from bed</button>
+        <button class="btn quiet danger" data-act="delete-plant" data-id="${plant.id}">Delete, planted by mistake</button></div>`;
+  },
+
+  palette() {
+    const words = this.search.toLowerCase(), crops = S.crops.filter(c => !words || c.name.toLowerCase().includes(words));
+    const now = crops.filter(inSeason), later = crops.filter(c => !inSeason(c));
+    const item = c => html`<button type="button" class="palette-item" data-act="tool" data-id="${c.id}" aria-pressed="${yes(this.tool === c.id)}">${familyDot(c.family)}<span>${c.name}</span><small class="muted">${unit.short(c.spacing_cm)}</small></button>`;
+    return html`${now.length > 0 && html`<h3>Good to plant in ${MONTHS[month() - 1]}</h3>${now.map(item)}`}${later.length > 0 && html`<h3>Out of season</h3>${later.map(item)}`}
+      ${!crops.length && html`<p class="muted small" style="padding:12px 16px">No crop matches. Add your own in the planner.</p>`}`;
+  },
+
+  setTool(id) {
+    this.tool = this.tool === id ? null : id;
+    if (this.tool) {
+      this.selected = this.spot = null;
+      this.method = bestStart(S.crop.get(id));
+    }
+    this.hover = this.row = this.keys = null;
+    paint($('#palette-list'), this.palette());
+    paint($('#plant-as'), this.plantAs());
+    const pick = $('#palette-pick');
+    if (pick) pick.value = this.tool ?? '';
+    this.draw();
+  },
+
+  plantAs() {
+    if (!this.tool) return '';
+    const crop = S.crop.get(this.tool);
+    return html`<div class="pane stack"><div class="split"><h2>${crop.name}</h2><button class="btn quiet" data-act="tool" data-id="${crop.id}">Done</button></div>
+      ${segment('method', [['seedling', 'Seedling'], ['seed', 'Seed']], this.method)}
+      ${field('Date planted', html`<input type="date" id="plant-date" min="2000-01-01" max="2099-12-31" value="${this.date ?? today()}" required>`)}
+      ${crop.sun === 'Full Sun' && this.bed.sun !== 'Full Sun' && html`<p class="small" style="color:var(--warn)">Prefers full sun. This bed gets ${this.bed.sun.toLowerCase()}.</p>`}</div>`;
+  },
+
+  async place(spots, crop = this.tool, method = this.method, date = this.date) {
+    if (!spots.length) return [];
+    const planted = await api('POST', 'plants', {
+      bed_id: this.bed.id, crop_id: crop, method, planted_on: date, positions: spots.map(({ x_cm, y_cm }) => ({ x_cm, y_cm })),
+    });
+    this.turn++;
+    S.plants = [...S.plants.filter(p => !planted.some(n => n.id === p.id)), ...planted];
+    this.draw();
+    return planted;
+  },
+
+  move(plant, to) {
+    if (plant.x_cm === to.x_cm && plant.y_cm === to.y_cm) return this.draw();
+    if (this.taken(to, plant.id)) { this.draw(); return toast('Something is already planted there.', { bad: true }); }
+    plant.saved ??= { x_cm: plant.x_cm, y_cm: plant.y_cm };
+    const spot = { x_cm: to.x_cm, y_cm: to.y_cm }, last = this.moves.at(-1);
+    Object.assign(plant, spot);
+    this.turn++;
+    this.draw();
+    // The first one is on its way already. Steps of the same plant that still wait are combined.
+    if (last?.plant === plant && this.moves.length > 1) last.spot = spot; else this.moves.push({ plant, spot });
+    this.saving ??= this.saveMoves().finally(() => { this.saving = null; });
+  },
+
+  /** Save moves one at a time and in order. Sent all at once, they could overtake each other on a slow connection. */
+  async saveMoves() {
+    for (; this.moves.length; this.moves.shift()) {
+      const { plant, spot } = this.moves[0];
+      try {
+        await api('PATCH', `plants/${plant.id}`, spot);
+        plant.saved = spot;
+      } catch (error) {
+        toast(error.message, { bad: true });
+        if (!this.moves.slice(1).some(m => m.plant === plant)) { Object.assign(plant, plant.saved); this.draw(); }
+      }
+    }
+  },
+
+  wire(box) {
+    box.onpointerdown = event => {
+      if (event.button) return;
+      const at = this.point(event);
+      if (this.tool) {
+        if (!at.inside) return;
+        event.preventDefault();
+        box.setPointerCapture(event.pointerId);
+        this.row = { from: at, to: at };
+        return this.drawGhosts();
+      }
+      const target = event.target.closest('[data-plant]');
+      const plant = target && this.plants.find(p => p.id === Number(target.dataset.plant));
+      this.tap = null;
+      if (!plant) {
+        if (this.selected) this.select(null);
+        else if (at.inside) this.tap = { ...at, left: event.clientX, top: event.clientY };
+        return;
+      }
+      box.setPointerCapture(event.pointerId);
+      this.drag = { plant, start: at.raw, to: plant, moved: false };
+    };
+    box.onpointermove = event => {
+      const at = this.point(event);
+      if (this.tool) {
+        if (this.row) this.row.to = at; else this.hover = at.inside ? at : null;
+        this.drawGhosts();
+      } else if (this.drag) {
+        const { start, plant } = this.drag, dx = at.raw.x - start.x, dy = at.raw.y - start.y;
+        this.drag.moved ||= Math.hypot(dx, dy) * this.scale > 5;
+        this.drag.to = { x_cm: this.snap(plant.x_cm + dx, this.bed.width_cm), y_cm: this.snap(plant.y_cm + dy, this.bed.length_cm) };
+        $(`#plant-${plant.id}`).style.opacity = this.drag.moved ? .3 : '';
+        this.drawGhosts();
+      }
+    };
+    box.onpointerup = event => {
+      if (this.tap) {
+        const { left, top, ...spot } = this.tap;
+        this.tap = null;
+        if (Math.hypot(event.clientX - left, event.clientY - top) < 8) this.ask(spot);
+      } else if (this.row) {
+        const spots = this.spots();
+        this.row = null;
+        this.hover = null;
+        attempt(() => this.place(spots));
+      } else if (this.drag) {
+        const { plant, to, moved } = this.drag;
+        this.drag = null;
+        $(`#plant-${plant.id}`)?.style.removeProperty('opacity');  // it isn't drawn anew if it ends up where it was
+        if (moved) this.move(plant, to);
+        else { this.select(plant.id); $(`#plant-${plant.id}`)?.focus({ preventScroll: true }); }
+      }
+    };
+    box.onpointercancel = () => { this.row = this.drag = this.hover = this.tap = null; box.painted = null; this.draw(); };
+    box.onpointerleave = () => { if (!this.row && this.tool) { this.hover = null; this.drawGhosts(); } };
+    box.onfocus = box.onblur = () => { if (!this.tool) this.drawGhosts(); };
+    box.onkeydown = event => {
+      const step = { ArrowLeft: [-GRID, 0], ArrowRight: [GRID, 0], ArrowUp: [0, -GRID], ArrowDown: [0, GRID] }[event.key];
+      const nudge = from => ({ x_cm: this.snap(from.x_cm + step[0], this.bed.width_cm), y_cm: this.snap(from.y_cm + step[1], this.bed.length_cm) });
+      const plant = this.plants.find(p => p.id === Number(event.target.closest?.('[data-plant]')?.dataset.plant));
+      const middle = { x_cm: this.snap(this.bed.width_cm / 2, this.bed.width_cm), y_cm: this.snap(this.bed.length_cm / 2, this.bed.length_cm) };
+      const press = event.key === 'Enter' || event.key === ' ';
+      if (this.tool) {
+        if (event.key === 'Escape') return this.setTool(this.tool);
+        if (step) { event.preventDefault(); this.hover = this.keys = this.keys ? nudge(this.keys) : middle; this.drawGhosts(); }
+        else if (press && this.keys) { event.preventDefault(); if (!this.taken(this.keys)) attempt(() => this.place([this.keys])); }
+      } else if (plant && step) { event.preventDefault(); this.move(plant, nudge(plant)); }
+      else if (plant && press) { event.preventDefault(); this.select(plant.id); }
+      else if (plant && event.key === 'Delete') actions['remove-plant']({ id: plant.id });
+      else if (event.key === 'Escape' && (this.selected || this.spot)) this.select(null);
+      else if (event.target === box && step) { event.preventDefault(); this.keys = this.keys ? nudge(this.keys) : middle; this.spot = null; this.draw(); }
+      else if (event.target === box && press && this.keys) { event.preventDefault(); this.ask(this.keys); }
+    };
+  },
+
+  /** Try out a suggested crop on the plan while it is pointed at. */
+  wireFits(aside) {
+    const look = event => {
+      const crop = event.type === 'pointerleave' ? null : event.target.closest('[data-fit]')?.dataset.fit ?? null;
+      if (crop !== this.preview && event.pointerType !== 'touch') { this.preview = crop; this.drawGhosts(); }
+    };
+    aside.onpointerover = aside.onpointerleave = look;
+    aside.addEventListener('focusin', look);
+  },
+
+  /** Drag straight from the crop list onto the bed. Touch uses tap to choose, tap to plant. */
+  wirePalette(list) {
+    list.onpointerdown = event => {
+      const item = event.target.closest('.palette-item');
+      if (!item || event.button || event.pointerType === 'touch') return;
+      const start = [event.clientX, event.clientY];
+      let dragging = false;
+      const move = e => {
+        if (!dragging && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 8) return;
+        if (!dragging) { dragging = true; if (this.tool !== item.dataset.id) this.setTool(item.dataset.id); }
+        const at = this.point(e);
+        this.hover = at.inside ? at : null;
+        this.drawGhosts();
+      };
+      const up = () => {
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', up);
+        if (!dragging) return;
+        this.draggedAt = performance.now();  // so the click that follows doesn't toggle the crop
+        const spots = this.hover && !this.taken(this.hover) ? [this.hover] : [];
+        this.hover = null;
+        attempt(() => this.place(spots));
+      };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+    };
+  },
+};
+
+// ---------------------------------------------------------------- shared pieces
+
+const exact = n => n.toLocaleString('en-AU', { maximumSignificantDigits: 6 });  // a dose may be far below 1
+const doseText = f => f.dose_amount
+  ? `${exact(f.dose_amount)} ${f.dose_unit} per ${f.dose_per_unit === 'L' || (f.dose_per ?? 1) !== 1 ? `${exact(f.dose_per ?? 1)} ` : ''}${f.dose_per_unit === 'm2' ? 'm²' : f.dose_per_unit}`
+  : '';
+const feedTarget = f => [f.crop_name, f.bed_name].filter(Boolean).join(' in ');
+const dueTag = day => {
+  const n = daysBetween(today(), day);
+  return n < 0 ? html`<span class="tag late">${icon('alert')}${plural(-n, 'day')} overdue</span>`
+    : n === 0 ? html`<span class="tag due">Due today</span>` : html`<span class="tag plain">Due ${relDay(day)}</span>`;
+};
+/** Minutes until a run is over. Zero or less while it is being turned off, and null without a run. */
+const minutesLeft = z => z.run && (z.run.minutes ? Math.ceil((new Date(z.run.ends_at) - Date.now()) / 6e4) : 0);
+const saysOff = z => ['off', 'closed'].includes(z.state);
+const zoneState = z => {
+  if (!z.entity_id) return html`<span class="tag plain">Not linked</span>`;
+  if (S.lost) return html`<span class="tag plain">Unknown</span>`;
+  const left = minutesLeft(z), rest = left > 0 && `, ${left} min left`;
+  if (z.state === 'unavailable') return html`<span class="tag bad">${icon('alert')}Unavailable${rest}</span>`;
+  if (!z.on) return html`<span class="tag plain">Off</span>`;
+  const word = z.domain === 'script' ? 'Running' : left != null && left <= 0 ? 'Turning off' : saysOff(z) ? 'Turning on' : 'On';
+  return html`<span class="tag on">${icon('water')}${word}${rest}</span>`;
+};
+/** What someone should know about a zone right now. Empty when all is well. */
+function zoneTrouble(z) {
+  if (!z.run) return '';
+  if (z.run.last_error) return `${z.run.last_error} Garden Manager keeps trying to turn it off. Check the tap if you can.`;
+  if (!(minutesLeft(z) > 0) || S.water.error) return '';
+  if (z.state === 'unavailable') return "The device is offline. It can't be turned off until it's back, so check the tap if you can.";
+  if (saysOff(z) && Date.now() - new Date(z.run.started_at) > 12e4) return "The device still says that it's off, so the water may not be running.";
+  return '';
+}
+const SOURCES = { manual: 'By hand', app: 'Garden Manager', ha: 'Home Assistant' };
+const lowerFirst = text => text[0].toLowerCase() + text.slice(1);
+const lastWatered = z => {
+  const w = z.last_watered;
+  if (!w) return 'No watering logged yet';
+  const amount = [w.duration_min && `${round(w.duration_min)} min`, w.litres && unit.volume(w.litres)].filter(Boolean).join(', ');
+  return `Last watered ${lowerFirst(relMoment(w.occurred_at))}${amount && `, ${amount}`} (${SOURCES[w.source].replace('By', 'by')})`;
+};
+const rainText = r => r.paused == null ? `${r.name} isn't reporting`
+  : `${r.paused ? 'Automatic watering paused' : 'No rain skip'}: ${r.name} ${r.threshold ? `is ${r.state} ${r.unit}, limit ${round(r.threshold, 2)} ${r.unit}` : `is ${r.state}`}`;
+const soilAt = soil => soil.value == null ? '' : `${round(soil.value)}${soil.unit && ` ${soil.unit}`}`;
+/** Whether the soil is dry. Empty without a sensor. */
+const soilTag = soil => {
+  if (!soil) return '';
+  if (S.lost || soil.dry == null) return html`<span class="tag plain">${icon('soil')}Soil unknown</span>`;
+  const text = soilAt(soil) ? `Soil ${soilAt(soil)}${soil.dry ? ', dry' : ''}` : soil.dry ? 'Soil is dry' : 'Soil is moist';
+  return html`<span class="tag ${soil.dry ? 'due' : 'plain'}">${icon('soil')}${text}</span>`;
+};
+const waterButtons = z => {
+  if (!z.entity_id) return '';
+  if (!z.on) return html`<button class="btn water" data-act="water-now" data-id="${z.bed_id}"${attr(z.state === 'unavailable', 'disabled')}>${icon('water')}Water now</button>`;
+  if (z.domain === 'script') return html`<span class="small muted">The script turns its water off by itself.</span>`;
+  return html`<button class="btn water" data-act="water-stop" data-id="${z.bed_id}">${icon('power')}Turn off</button>`;
+};
+const haNotice = () => {
+  const problem = S.lost ? `${S.lost} What you see here may be out of date.` : S.water?.error && `${S.water.error} Watering can't be controlled from here until it answers.`;
+  return problem && html`<div class="notice bad" role="alert">${icon('alert')}<p>${problem}</p></div>`;
+};
+
+// ---------------------------------------------------------------- reminders
+
+const andList = list => list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
+const clock = at => new Date(`2000-01-01T${at}`).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
+const nameDay = day => daysBetween(today(), day) < 2 ? relDay(day) : `on ${noon(day).toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long' })}`;
+
+/** Hot days ahead, and what is wrong with reminders or the forecast. */
+const reminderNotices = () => {
+  const problem = (symbol, text) => html`<div class="notice bad">${icon(symbol)}<p style="flex:1">${text}</p><button class="btn" data-act="reminders">Reminders</button></div>`;
+  const { hot, at_risk: risk, errors, forecast_error: blind } = S.reminders, ahead = hot.some(h => h.day > today()), tender = [...new Set(risk.filter(r => !r.new).map(r => r.crop_name))], young = [...new Set(risk.filter(r => r.new).map(r => r.crop_name))];
+  return html`${hot.length > 0 && html`<div class="notice">${icon('heat')}<p><b style="font-weight:500">${unit.heat(hot[0].high)} forecast ${nameDay(hot[0].day)}${hot.length > 1 && `, ${andList(hot.slice(1).map(h => `${unit.heat(h.high)} ${nameDay(h.day)}`))}`}.</b>
+      ${ahead && 'Water early in the morning.'}${tender.length > 0 && ` Shade ${andList(tender)}${young.length > 0 ? `, and new plants such as ${andList(young)}` : ''}.`}${!tender.length && young.length > 0 && ` Shade new plants such as ${andList(young)}.`}</p></div>`}
+    ${errors.map(error => problem('bell', `The last reminder had a problem: ${error}`))}
+    ${blind && !S.water.error && !errors.includes(blind) && problem('heat', `There are no heat warnings right now: ${blind}`)}`;
+};
+const reminderPlan = () => {
+  const r = S.reminders;
+  return [r.daily && `Every day at ${clock(r.daily_at)}, if there is something to do.`, r.heat && `At ${clock(r.heat_at)} on the evening before a day of ${unit.heat(r.heat_from)} or more.`].filter(Boolean);
+};
+
+// ---------------------------------------------------------------- dashboard
+
+const TYPES = {
+  watering: ['Watering', 'water'], feeding: ['Feeding', 'flask'], planting: ['Planting', 'sprout'],
+  harvest: ['Harvest', 'basket'], removal: ['Removal', 'archive'], note: ['Note', 'note'],
+};
+
+function logEntry(e) {
+  const facts = [e.bed_label, e.duration_min && `${round(e.duration_min)} min`, e.litres && unit.volume(e.litres), e.weight_g && unit.weight(e.weight_g),
+    e.type === 'harvest' && e.quantity && plural(e.quantity, 'piece'), e.type === 'feeding' && e.crop_name].filter(Boolean);
+  return html`<div class="entry"><span class="mark ${e.type}">${icon(TYPES[e.type]?.[1] ?? 'note')}</span>
+    <p><strong>${e.title}</strong> <span class="muted">${facts.join(', ')}</span>${e.notes && html`<br><span class="small">${e.notes}</span>`}</p>
+    <span class="when small muted nums">${SOURCES[e.source]}${e.type !== 'planting' && `, ${fmtTime(e.occurred_at)}`}</span>
+    <button class="icon-btn" data-act="delete-log" data-id="${e.id}" aria-label="Delete ${e.title}">${icon('trash')}</button></div>`;
+}
+
+function logList() {
+  if (!S.log.items.length) {
+    return html`<div class="empty"><h3>${S.log.bed || S.log.type ? 'Nothing matches this filter' : 'Nothing logged yet'}</h3>
+      <p>Watering, feeding, planting and harvests are listed here, along with irrigation Home Assistant runs by itself.</p></div>`;
+  }
+  let day = '';
+  return html`${S.log.items.map(e => {
+    const own = localDay(e.occurred_at), heading = own !== day && html`<h3 class="day">${daysBetween(own, today()) < 2 ? relDay(own).replace(/^./, c => c.toUpperCase()) : fmtDay(own, { weekday: 'long' })}</h3>`;
+    day = own;
+    return html`${heading}${logEntry(e)}`;
+  })}${S.log.next && html`<div class="log-foot"><button class="btn" data-act="log-more">Show older</button></div>`}`;
+}
+
+function jobCards() {
+  const { feeds_due: due, feeds_next: next, harvest, plant_now: now } = S.dash;
+  const zones = [...new Map(S.water.zones.filter(z => z.entity_id).map(z => [z.entity_id, z])).values()], on = zones.filter(z => z.on), rain = S.water.rain;
+  const dry = S.water.zones.filter(z => z.soil?.dry), title = S.lost || S.water.error ? 'Watering status unknown' : on.length ? `${plural(on.length, 'zone')} watering`
+    : dry.length ? plural(dry.length, 'dry bed') : 'No zones watering';
+  const zoneLine = z => html`<li class="split wrap"><div><strong>${z.entity_name}</strong>${!zoneTrouble(z) && html`<br>
+      <span class="small muted">${z.last_watered ? `Last watered ${lowerFirst(relMoment(z.last_watered.occurred_at))}` : 'No watering logged yet'}</span>`}</div>
+      ${zoneState(z)}${zoneTrouble(z) && html`<span class="small trouble">${zoneTrouble(z)}</span>`}</li>`;
+  const dryLine = z => html`<li class="split"><div><strong>${z.bed_name}</strong><br>${soilTag(z.soil)}</div>
+      ${z.entity_id && !z.on && z.state !== 'unavailable' && html`<button class="btn" data-act="water-now" data-id="${z.bed_id}" aria-label="Water ${z.bed_name} now">Water now</button>`}</li>`;
+  const waterLines = [...on.map(zoneLine), ...dry.map(dryLine), ...zones.filter(z => !z.on).map(zoneLine)];
+  const names = list => list.map(c => c.name).join(', ');
+  const sow = now.filter(c => c.sow), out = now.filter(c => c.transplant);
+  const card = (name, title, body, foot) => html`<section class="card"><div class="card-head">${icon(name)}<h2>${title}</h2></div><div class="card-body">${body}</div>${foot && html`<div class="card-foot">${foot}</div>`}</section>`;
+  const go = (href, text) => html`<a class="btn quiet" href="${href}">${text}</a>`;
+  const more = (list, shown) => list.length > shown && html`<li class="small muted">and ${list.length - shown} more</li>`;
+  return html`
+    ${card('flask', due.length ? `${plural(due.length, 'feed')} due` : 'No feeds due', due.length
+      ? html`<ul class="list">${due.slice(0, 4).map(f => html`<li class="split"><div><strong>${f.product}</strong><br><span class="small muted">${feedTarget(f)}</span><br>${dueTag(f.next_due)}</div>
+          <button class="btn" data-act="apply-feed" data-id="${f.id}" aria-label="Mark ${f.product} applied">Mark applied</button></li>`)}${more(due, 4)}</ul>`
+      : next.length ? html`<ul class="list">${next.map(f => html`<li><strong>${f.product}</strong><br><span class="small muted">${feedTarget(f)}, due ${relDay(f.next_due)}</span></li>`)}</ul>`
+      : html`<p class="muted">Set up a schedule and it will show here when it's time.</p>`, go('#/feeding', S.dash.feeds_due.length || next.length ? 'All schedules' : 'Add a schedule'))}
+    ${card('water', title, html`
+      ${rain?.paused && html`<p class="small" style="color:var(--water);margin:2px 0 6px">${rainText(rain)}</p>`}
+      ${waterLines.length ? html`<ul class="list">${waterLines.slice(0, 4)}${more(waterLines, 4)}</ul>`
+        : html`<p class="muted">Link a bed to a switch, valve, script or soil sensor to see it live.</p>`}`, go('#/watering', waterLines.length ? 'All zones' : 'Link a zone'))}
+    ${card('basket', harvest.length ? 'Ready to harvest soon' : 'Nothing to harvest yet', harvest.length
+      ? html`<ul class="list">${harvest.slice(0, 5).map(h => html`<li class="split"><div><strong>${h.crop_name}${h.count > 1 && ` × ${h.count}`}</strong><br><span class="small muted">${h.bed_name}</span></div>
+          <span class="tag ${h.past ? 'due' : h.days <= 0 ? 'ok' : 'plain'}">${h.past ? 'Past its window' : h.days <= 0 ? 'Ready' : `In ${plural(h.days, 'day')}`}</span></li>`)}${more(harvest, 5)}</ul>`
+      : html`<p class="muted">Crops appear here two weeks before their estimated harvest.</p>`, html`${go('#/beds', 'Open beds')}${go('#/harvest', 'Totals')}`)}
+    ${card('sprout', `Plant in ${MONTHS[month() - 1]}`, html`
+      ${sow.length > 0 && html`<h3>Sow seed</h3><p class="muted" style="margin-bottom:8px">${names(sow)}</p>`}
+      ${out.length > 0 && html`<h3>Plant seedlings</h3><p class="muted">${names(out)}</p>`}
+      ${!now.length && html`<p class="muted">Nothing suits this month. Good time to build up the soil.</p>`}`, go('#/planner?now=1', 'Open planner'))}`;
+}
+
+const dashboard = {
+  title: 'Dashboard', live: true,
+  /** The bed that the log is filtered by may be gone. */
+  stale: () => Boolean(S.log.bed) && !S.beds.some(b => b.id === Number(S.log.bed)),
+  async load() {
+    await Promise.all([load.dash(), load.water(), load.log(), load.beds(), load.reminders()]);
+    if (this.stale()) { S.log.bed = ''; await load.log(); }
+  },
+  view() {
+    const { season } = S.status;
+    return html`<div class="head"><div><h1>${fmtDay(today(), { weekday: 'long', month: 'long' })}</h1>
+        ${season && html`<p><b>${season.name}</b> in the Noongar calendar. ${season.summary}</p>`}</div>
+      <div class="actions"><button class="btn" data-act="log-water">${icon('water')}Log watering</button><button class="btn" data-act="log-note">${icon('note')}Add note</button><button class="btn" data-act="reminders">${icon('bell')}Reminders</button></div></div>
+      <div id="ha-notice">${haNotice()}</div><div id="reminder-notices">${reminderNotices()}</div>
+      <div class="jobs" id="jobs">${jobCards()}</div>
+      <section class="card"><div class="log-head"><h2>Activity</h2>
+        <select data-change="log-bed" aria-label="Filter by bed">${bedOptions(S.log.bed, 'All beds')}</select>
+        <select data-change="log-type" aria-label="Filter by type">${options([['', 'All activity'], ...Object.entries(TYPES).map(([k, [label]]) => [k, label])], S.log.type)}</select>
+        <button class="btn" data-act="sync">${icon('sync')}Sync</button></div>
+        <div id="log">${logList()}</div></section>`;
+  },
+  refresh() { paint($('#jobs'), jobCards()); paint($('#ha-notice'), haNotice()); paint($('#reminder-notices'), reminderNotices()); paint($('#log'), logList()); },
+};
+
+// ---------------------------------------------------------------- beds
+
+const beds = {
+  title: 'Beds', load: () => Promise.all([load.beds(), load.plants(), load.crops()]),
+  view() {
+    const add = html`<button class="btn main" data-act="edit-bed">${icon('plus')}Add bed</button>`;
+    if (!S.beds.length) {
+      return html`<div class="head"><div><h1>Beds</h1></div></div><div class="card empty"><h2>Draw your first bed</h2>
+        <p>Enter its size, then place crops on a 10 cm grid to check spacing and companions.</p>${add}</div>`;
+    }
+    const room = Math.min(innerWidth - 40, 460), scale = Math.min(room / Math.max(...S.beds.map(b => Math.max(b.width_cm, b.length_cm))), 1.7);
+    return html`<div class="head"><div><h1>Beds</h1><p>All drawn to the same scale.</p></div><div class="actions">${add}</div></div>
+      <div class="yard">${S.beds.map(b => {
+        const plants = S.plants.filter(p => p.bed_id === b.id), bad = pairsIn(plants).filter(p => p.kind === 'bad').length;
+        return html`<a class="bed-tile" href="#/beds/${b.id}">${drawBed(b, plants, scale, { thumb: true })}<h2>${b.name}</h2>
+          <p class="small muted">${unit.size(b)}, ${b.sun.toLowerCase()}<br>${plants.length ? plural(plants.length, 'plant') : 'Empty'}${bad > 0 && html`, <b style="color:var(--bad);font-weight:500">${plural(bad, 'poor pairing')}</b>`}</p></a>`;
+      })}</div>`;
+  },
+};
+
+const bedWater = () => {
+  const z = S.water.zones.find(z => z.bed_id === Plan.bed.id);
+  return z && html`${zoneState(z)}${soilTag(z.soil)}${zoneTrouble(z) ? html`<span class="small trouble" style="flex:1 1 200px">${zoneTrouble(z)}</span>`
+      : html`<span class="small muted" style="flex:1 1 200px">${lastWatered(z)}</span>`}${waterButtons(z)}
+    <button class="btn" data-act="log-water" data-id="${z.bed_id}">Log watering</button>${!z.entity_id && html`<button class="btn" data-act="link" data-id="${z.bed_id}">${icon('link')}Link a valve</button>`}`;
+};
+
+const bedPage = {
+  title: 'Beds', live: true, load: ({ id }) => Promise.all([load.beds(), load.plants(), load.water(), load.crops(), load.past(id)]),
+  /** Someone may have deleted this bed, or changed it, on another device. */
+  stale() {
+    const bed = S.beds.find(b => b.id === Plan.bed?.id), facts = b => JSON.stringify([b.name, b.width_cm, b.length_cm, b.orientation, b.sun, b.notes]);
+    return Boolean($('#plan')) && (!bed || facts(bed) !== facts(Plan.bed));
+  },
+  view({ id }) {
+    const bed = S.beds.find(b => b.id === Number(id));
+    if (!bed) return html`<div class="card empty"><h2>That bed no longer exists</h2><p>It may have been deleted on another device.</p><a class="btn" href="#/beds">Back to beds</a></div>`;
+    Plan.open(bed);
+    const now = S.crops.filter(inSeason), later = S.crops.filter(c => !inSeason(c));
+    return html`<div class="head"><div><a class="btn quiet" href="#/beds" style="margin-left:-10px">${icon('back')}Beds</a><h1>${bed.name}</h1>
+        <p>${unit.size(bed)}, ${bed.sun.toLowerCase()}, top edge faces ${bed.orientation}</p></div>
+        <div class="actions"><button class="btn" data-act="edit-bed" data-id="${bed.id}">${icon('pencil')}Edit bed</button></div></div>
+      <div class="card actions" id="bed-water" style="padding:10px 16px;margin-bottom:16px">${bedWater()}</div>
+      <div class="mapper">
+        <section class="card palette" aria-label="Crops">
+          <div class="pane" style="padding-bottom:4px"><input type="search" id="palette-search" data-input="palette" placeholder="Find a crop" aria-label="Find a crop" value="${Plan.search}"></div>
+          <div class="pane palette-pick">${field('Crop to plant', html`<select id="palette-pick" data-change="palette-pick">${options([['', 'Choose a crop']])}
+            <optgroup label="Good to plant now">${options(now.map(c => [c.id, c.name]), Plan.tool)}</optgroup><optgroup label="Out of season">${options(later.map(c => [c.id, c.name]), Plan.tool)}</optgroup></select>`)}</div>
+          <div id="plant-as">${Plan.plantAs()}</div>
+          <div id="palette-list" class="palette-list" style="padding-bottom:8px">${Plan.palette()}</div></section>
+        <section class="card stage" aria-label="Bed plan" style="max-height:none"><div class="plan-bar"><p id="plan-says" aria-live="polite"></p>${compass(bed)}</div><div id="plan" tabindex="0" role="group" aria-label="Plan. Use the arrow keys to choose a spot, then press Enter."></div></section>
+        <aside class="card" id="inspector" aria-label="Details"></aside></div>`;
+  },
+  ready() {
+    if (!$('#plan')) return;
+    Plan.wire($('#plan'));
+    Plan.wirePalette($('#palette-list'));
+    Plan.wireFits($('#inspector'));
+    Plan.draw();
+  },
+  refresh() { if ($('#bed-water')) paint($('#bed-water'), bedWater()); },
+};
+
+// ---------------------------------------------------------------- watering
+
+const zoneRows = () => S.water.zones.map(z => html`<li>
+  <div><h2>${z.bed_name}</h2><p class="small muted">${z.entity_id ? html`${z.entity_name !== z.entity_id && html`${z.entity_name}<br>`}${z.entity_id}` : 'No switch, valve or script linked'}</p></div>
+  <div><div class="chips">${zoneState(z)}${soilTag(z.soil)}</div><p class="small" style="margin-top:5px">${lastWatered(z)}</p>
+    ${z.soil && (z.soil.dry == null ? html`<p class="small">${z.soil.name} isn't reporting.</p>` : z.soil.limit != null && html`<p class="small muted">Dry below ${round(z.soil.limit)}${z.soil.unit && ` ${z.soil.unit}`}</p>`)}
+    ${z.rain && (z.rain.own || z.rain.paused) && html`<p class="small" style="${z.rain.paused && 'color:var(--water)'}">${rainText(z.rain)}</p>`}
+    ${zoneTrouble(z) && html`<p class="small trouble">${zoneTrouble(z)}</p>`}</div>
+  <div class="actions">${waterButtons(z)}<button class="btn" data-act="log-water" data-id="${z.bed_id}">Log watering</button>
+    <button class="icon-btn" data-act="link" data-id="${z.bed_id}" aria-label="Link settings for ${z.bed_name}">${icon('link')}</button></div></li>`);
+
+const rainNotice = () => {
+  const r = S.water.rain;
+  return html`<div class="notice${r?.paused ? ' rain' : ''}" style="${!r?.paused && 'background:var(--card);border:1px solid var(--line)'}">${icon('rain')}
+    <p style="flex:1">${r ? rainText(r) : 'Link a rain sensor to see when automatic watering should be paused.'}</p>
+    <button class="btn" data-act="rain">${r ? 'Change sensor' : 'Link rain sensor'}</button></div>`;
+};
+
+const watering = {
+  title: 'Watering', live: true, load: () => Promise.all([load.water(), load.beds()]),
+  view: () => html`<div class="head"><div><h1>Watering</h1><p>Water now runs for a set time, then turns itself off.</p></div>
+      <div class="actions"><button class="btn" data-act="sync">${icon('sync')}Sync history</button></div></div>
+    <div id="ha-notice">${haNotice()}</div><div id="rain">${rainNotice()}</div>
+    ${S.beds.length ? html`<ul class="card list rows" id="zones">${zoneRows()}</ul>`
+      : html`<div class="card empty"><h2>No beds to water yet</h2><p>Add a bed first, then link it to a valve or switch.</p><a class="btn main" href="#/beds">Go to beds</a></div>`}`,
+  refresh() { paint($('#ha-notice'), haNotice()); paint($('#rain'), rainNotice()); paint($('#zones'), zoneRows()); },
+};
+
+// ---------------------------------------------------------------- feeding
+
+const feeding = {
+  title: 'Feeding', load: () => Promise.all([load.feeds(), load.beds(), load.crops(), load.reminders()]),
+  view() {
+    const groups = [['Due', f => f.next_due <= today()], ['Next 14 days', f => f.next_due > today() && daysBetween(today(), f.next_due) <= 14], ['Later', f => daysBetween(today(), f.next_due) > 14]];
+    const row = f => html`<li><div><h2>${f.product}</h2><p class="small muted">${feedTarget(f)}</p></div>
+      <div>${dueTag(f.next_due)}<p class="small" style="margin-top:5px">${f.feed_type.replace(/^./, c => c.toUpperCase())}${doseText(f) && `, ${doseText(f)}`}, every ${plural(f.interval_days, 'day')}
+        <br><span class="muted">${f.last_applied ? `Last applied ${relDay(localDay(f.last_applied))}` : 'Not applied yet'}</span></p>${f.notes && html`<p class="small">${f.notes}</p>`}</div>
+      <div class="actions"><button class="btn${f.next_due <= today() ? ' main' : ''}" data-act="apply-feed" data-id="${f.id}">${icon('check')}Mark applied</button>
+        ${f.dose_amount && f.dose_unit === 'mL' && f.dose_per_unit === 'L' && html`<button class="icon-btn" data-act="calc" data-id="${f.id}" aria-label="Work out a dose of ${f.product}">${icon('calc')}</button>`}
+        <button class="icon-btn" data-act="edit-feed" data-id="${f.id}" aria-label="Edit ${f.product}">${icon('pencil')}</button></div></li>`;
+    const { service } = S.reminders, plan = reminderPlan();
+    return html`<div class="head"><div><h1>Feeding</h1></div><div class="actions"><button class="btn" data-act="calc">${icon('calc')}Dilution calculator</button>
+        <button class="btn main" data-act="edit-feed">${icon('plus')}Add schedule</button></div></div>
+      <div class="two"><section class="card">${S.feeds.length ? groups.map(([title, test]) => {
+        const list = S.feeds.filter(test);
+        return list.length > 0 && html`<h3 class="group-title">${title}</h3><ul class="list rows">${list.map(row)}</ul>`;
+      }) : html`<div class="empty"><h2>No feeding schedules</h2><p>Add the products you use and how often. Each one moves to its next date when you mark it applied.</p>
+        <button class="btn main" data-act="edit-feed">${icon('plus')}Add schedule</button></div>`}</section>
+      <aside class="card"><div class="card-head">${icon('bell')}<h2>Reminders</h2></div><div class="pane stack" style="padding-top:4px">
+        ${plan.length ? plan.map(line => html`<p class="small">${line}</p>`) : html`<p class="small">Nothing is sent by itself yet.</p>`}
+        ${service ? html`<p class="small muted" style="overflow-wrap:anywhere">Sent to ${service}</p>` : html`<p class="small" style="color:var(--warn)">There is no notification service yet.</p>`}
+        ${S.reminders.errors.map(error => html`<p class="small trouble">The last one had a problem: ${error}</p>`)}
+        <button class="btn" data-act="reminders">${plan.length ? 'Change reminders' : 'Set up reminders'}</button>
+        ${service && html`<button class="btn" data-act="notify-due">Send what's due now</button>`}</div></aside></div>`;
+  },
+};
+
+// ---------------------------------------------------------------- harvest totals
+
+/** The season a day falls in. Summer runs into the new year, so it is named after both. */
+function seasonOf(day) {
+  const [year, m] = day.split('-').map(Number), part = Math.floor(m % 12 / 3), first = m < 3 ? year - 1 : year;
+  return part ? { id: `${year}-${part}`, name: `${['', 'Autumn', 'Winter', 'Spring'][part]} ${year}` }
+    : { id: `${first}-4`, name: `Summer ${first}–${String(first + 1).slice(2)}` };
+}
+
+/** Add up harvests that share an id, given as [id, name]. */
+function addUp(rows, by) {
+  const sums = new Map();
+  for (const row of rows) {
+    const [id, name] = by(row), sum = sums.get(id) ?? { id, name, grams: 0, pieces: 0, times: 0 };
+    sum.grams += row.weight_g ?? 0;
+    sum.pieces += row.quantity ?? 0;
+    sum.times++;
+    sums.set(id, sum);
+  }
+  return [...sums.values()];
+}
+const picked = sum => [sum.grams && unit.weight(sum.grams), sum.pieces && plural(sum.pieces, 'piece')].filter(Boolean);
+
+/** A table whose rows carry a bar for the weight. extra adds to the small print. */
+function harvestBars(title, sums, extra) {
+  const most = Math.max(...sums.map(sum => sum.grams));
+  return html`<section class="card"><div class="card-head"><h2>${title}</h2></div>
+    <table class="bars"><tbody>${sums.map(sum => {
+      const [amount, ...rest] = picked(sum), facts = [...rest, plural(sum.times, 'harvest'), extra?.(sum)].filter(Boolean);
+      return html`<tr><th scope="row">${sum.name}<small class="muted">${facts.join(', ')}</small></th>
+        <td class="length">${sum.grams > 0 && html`<i style="width:${(sum.grams / most * 100).toFixed(1)}%"></i>`}</td><td class="sum nums">${amount ?? html`<span class="muted">Not weighed</span>`}</td></tr>`;
+    })}</tbody></table></section>`;
+}
+
+const harvests = {
+  title: 'Harvest', load: () => Promise.all([load.harvests(), load.beds(), load.plants(), load.crops()]),
+  view() {
+    const log = html`<button class="btn main" data-act="pick-harvest">${icon('basket')}Log harvest</button>`;
+    if (!S.harvests.length) {
+      return html`<div class="head"><div><h1>Harvest</h1></div></div><div class="card empty"><h2>Nothing picked yet</h2>
+        <p>Log what you pick, with a weight or a count, and it is added up here for each crop, bed and season.</p>${log}</div>`;
+    }
+    const rows = S.harvests.map(row => { const day = localDay(row.occurred_at); return { ...row, year: day.slice(0, 4), season: seasonOf(day) }; });
+    const newest = (a, b) => b.id.localeCompare(a.id), heaviest = (a, b) => b.grams - a.grams || b.pieces - a.pieces || a.name.localeCompare(b.name);
+    const seasons = addUp(rows, r => [r.season.id, r.season.name]).sort(newest), years = addUp(rows, r => [r.year, r.year]).sort(newest);
+    if (![...seasons, ...years].some(p => p.id === S.period)) S.period = '';
+    const shown = rows.filter(r => !S.period || S.period === r.year || S.period === r.season.id);
+    const [total] = addUp(shown, () => ['', '']), choice = list => options(list.map(p => [p.id, p.name]), S.period);
+    const crops = addUp(shown, r => [r.crop_id ?? r.crop_name, r.crop_name]).sort(heaviest);
+    const bySeason = addUp(shown, r => [r.season.id, r.season.name]).sort(newest);
+    const byBed = addUp(shown, r => [r.bed_id ?? r.bed_label, r.bed_label]).sort(heaviest), bed = id => S.beds.find(b => b.id === id);
+    return html`<div class="head"><div><h1>Harvest</h1><p>${total.grams || total.pieces ? html`<b>${picked(total).join(' and ')}</b> in ${plural(total.times, 'harvest')}` : plural(total.times, 'harvest')}.</p></div>
+        <div class="actions">${log}</div></div>
+      <div class="filters"><select id="period" data-change="period" aria-label="Period"><option value="">All time</option><optgroup label="Seasons">${choice(seasons)}</optgroup><optgroup label="Years">${choice(years)}</optgroup></select></div>
+      <div class="halves">${harvestBars('By crop', crops)}<div class="stack" style="gap:16px">
+        ${harvestBars('By bed', byBed, sum => bed(sum.id) ? sum.grams > 0 && unit.yield(sum.grams, bed(sum.id)) : 'bed deleted')}
+        ${bySeason.length > 1 && harvestBars('By season', bySeason)}</div></div>`;
+  },
+};
+
+// ---------------------------------------------------------------- planner
+
+const monthNames = list => {
+  if (list.length === 12) return 'all year';
+  const starts = list.filter(m => !list.includes((m + 10) % 12 + 1)), short = m => MONTHS[m - 1].slice(0, 3);
+  return starts.map(start => {
+    let end = start;
+    while (list.includes(end % 12 + 1)) end = end % 12 + 1;
+    return start === end ? short(start) : `${short(start)} to ${short(end)}`;
+  }).join(', ');
+};
+const LANES = [['sow', 'Sow seed', 'sow_months'], ['transplant', 'Plant seedlings', 'transplant_months'], ['harvest', 'Harvest', 'harvest_months']];
+
+function lanes(crop) {
+  return LANES.map(([kind, , key]) => {
+    const months = crop[key], bars = [];
+    for (const m of months) if (!months.includes(m - 1)) { let end = m; while (months.includes(end + 1)) end++; bars.push([m, end]); }
+    const wraps = months.includes(1) && months.includes(12);
+    return bars.map(([from, to]) => html`<i class="lane ${kind}${from === 1 && wraps && ' from-prev' || ''}${to === 12 && wraps && ' to-next' || ''}"
+      style="left:calc(${(from - 1) / 12 * 100}% + ${from === 1 ? 0 : 2}px);right:calc(${(12 - to) / 12 * 100}% + ${to === 12 ? 0 : 1}px)"></i>`);
+  });
+}
+
+function gantt() {
+  const { search, family: kin, now } = S.planner, m = month(), words = search.toLowerCase();
+  const list = S.crops.filter(c => (!now || inSeason(c)) && (!kin || c.family === kin)
+    && (!words || `${c.name} ${c.family} ${family(c.family).label}`.toLowerCase().includes(words)));
+  if (!list.length) return html`<div class="card empty"><h2>No crops match</h2><p>Try a different search, or turn off Plant now to see the whole year.</p><button class="btn" data-act="clear-filters">Clear filters</button></div>`;
+  const day = Number(today().slice(8)), at = html`<i class="today" style="left:${((m - 1) + (day - .5) / new Date(Date.UTC(Number(today().slice(0, 4)), m, 0)).getUTCDate()) / 12 * 100}%"></i>`;
+  return html`<table class="card gantt"><thead><tr><th scope="col" class="crop-col"><span class="sr">Crop</span></th>
+    <th scope="col"><div class="months">${MONTHS.map((name, i) => html`<span class="${i + 1 === m && 'now'}" title="${name}">${innerWidth < 760 ? name[0] : name.slice(0, 3)}</span>`)}${at}</div></th></tr></thead>
+    <tbody>${list.map(c => html`<tr><th scope="row"><button class="crop-btn" data-act="crop" data-id="${c.id}">${familyDot(c.family)}<span><b>${c.name}</b><small>${unit.short(c.spacing_cm)}, ${c.days_to_maturity} days</small></span></button></th>
+      <td><div class="track"><i class="this-month" style="left:${(m - 1) / 12 * 100}%"></i>${lanes(c)}${at}
+        <span class="sr">${LANES.filter(([, , key]) => c[key].length).map(([, label, key]) => `${label} ${monthNames(c[key])}`).join('. ')}</span></div></td></tr>`)}</tbody></table>`;
+}
+
+const planner = {
+  title: 'Planner',
+  async load() {
+    await load.crops();
+    if (!S.crops.some(c => c.family === S.planner.family)) S.planner.family = '';  // its last crop was deleted
+  },
+  view({ query }) {
+    if (query.get('now')) {
+      S.planner.now = true;
+      history.replaceState(null, '', '#/planner');  // so the filter can be turned off again
+    }
+    const kin = [...new Set(S.crops.map(c => c.family))].map(f => [f, family(f).label]).sort((a, b) => a[1].localeCompare(b[1]));
+    return html`<div class="head"><div><h1>Planting planner</h1><p>${S.status.region}. Select a crop for spacing, companions and notes.</p></div>
+        <div class="actions"><button class="btn main" data-act="edit-crop">${icon('plus')}Add crop</button></div></div>
+      <div class="filters"><input type="search" id="planner-search" data-input="planner" placeholder="Search crops" aria-label="Search crops" value="${S.planner.search}">
+        <select data-change="planner-family" id="planner-family" aria-label="Filter by family">${options([['', 'All families'], ...kin], S.planner.family)}</select>
+        <button class="chip" data-act="plant-now" id="plant-now" aria-pressed="${yes(S.planner.now)}" style="min-height:40px">${icon('sprout')}Plant now</button>
+        <div class="key">${LANES.map(([kind, label]) => html`<span><i style="background:var(--${kind})"></i>${label}</span>`)}</div></div>
+      <div id="gantt">${gantt()}</div>`;
+  },
+};
+
+// ---------------------------------------------------------------- dialogs
+
+function bedDialog(bed) {
+  const presets = [[100, 120], [200, 120], [240, 120], [60, 60]], chosen = bed ?? { width_cm: 100, length_cm: 120, orientation: 'N', sun: 'Full Sun' };
+  const units = imperial() ? [['in', 'inches'], ['ft', 'feet']] : [['cm', 'centimetres'], ['m', 'metres']];
+  const inUnit = (cm, name) => Number((cm / LENGTHS[name]).toFixed(name === 'm' ? 2 : 1));
+  let size = [chosen.width_cm, chosen.length_cm];  // the boxes only show it rounded
+  return openDialog({
+    title: bed ? 'Edit bed' : 'Add a bed', submit: bed ? 'Save bed' : 'Add bed',
+    body: html`${field('Name', html`<input name="name" required maxlength="60" value="${bed?.name}" placeholder="Kitchen bed" autofocus>`)}
+      <fieldset class="fieldset"><legend>Size</legend><div class="chips" style="margin-bottom:10px">${presets.map(([w, l]) =>
+        html`<button type="button" class="chip" data-size="${w},${l}">${unit.size({ width_cm: w, length_cm: l })}</button>`)}</div>
+        <div class="row">${field('Width, left to right', html`<input name="across" type="number" min="0.1" step="any" required inputmode="decimal">`)}
+          ${field('Length, top to bottom', html`<input name="down" type="number" min="0.1" step="any" required inputmode="decimal">`)}
+          ${field('Unit', html`<select name="unit">${options(units)}</select>`)}</div></fieldset>
+      <div class="row">${field('Top edge faces', html`<select name="orientation">${options([['N', 'North'], ['NE', 'North-east'], ['E', 'East'], ['SE', 'South-east'], ['S', 'South'], ['SW', 'South-west'], ['W', 'West'], ['NW', 'North-west']], chosen.orientation)}</select>`, 'Sun comes from the north, so keep tall crops to the south.')}
+        ${field('Sun', html`<select name="sun">${options(['Full Sun', 'Part Shade', 'Full Shade'], chosen.sun)}</select>`)}</div>
+      ${field('Notes', html`<textarea name="notes" maxlength="2000" placeholder="Soil mix, irrigation layout, last compost">${bed?.notes}</textarea>`)}`,
+    extra: bed && html`<button class="btn quiet danger start" type="button" data-delete>Delete bed</button>`,
+    setup(dialog, form) {
+      const { across, down, unit: units } = form.elements, boxes = [across, down];
+      const fill = () => boxes.forEach((box, i) => { box.value = inUnit(size[i], units.value); });
+      fill();
+      boxes.forEach((box, i) => { box.oninput = () => { size[i] = Number(box.value) * LENGTHS[units.value]; }; });
+      units.onchange = fill;
+      $$('[data-size]', dialog).forEach(b => b.onclick = () => { size = b.dataset.size.split(',').map(Number); fill(); });
+      const remove = $('[data-delete]', dialog);
+      if (remove) remove.onclick = () => { dialog.close(); actions['delete-bed']({ id: bed.id }); };
+    },
+    async onSubmit(v) {
+      const [width, length] = size.map(Math.round);
+      const saved = await api(bed ? 'PATCH' : 'POST', bed ? `beds/${bed.id}` : 'beds',
+        { name: v.name, width_cm: width, length_cm: length, orientation: v.orientation, sun: v.sun, notes: v.notes });
+      if (bed) await show(); else location.hash = `#/beds/${saved.id}`;
+    },
+  });
+}
+
+function linkDialog(id) {
+  const bed = found(S.beds.find(b => b.id === Number(id)));
+  return openDialog({
+    title: `Watering for ${bed.name}`,
+    body: html`${comboBox('water_entity', 'Switch, valve or script', bed.water_entity ?? '', 'The Home Assistant entity that waters this bed.')}
+      ${field('Usual run time, minutes', html`<input name="water_minutes" type="number" min="1" max="${S.status.max_water_minutes}" required value="${bed.water_minutes}">`, 'Suggested when you choose Water now. Scripts set their own time.')}
+      ${comboBox('rain_entity', 'Rain sensor for this bed only', bed.rain_entity ?? '', 'Leave empty to use the shared rain sensor.')}
+      ${field('Rain limit for this bed, mm', html`<input name="rain_threshold" type="number" min="0.1" step="0.1" value="${bed.rain_threshold}">`, 'Only used by sensors that report an amount.')}
+      ${comboBox('soil_entity', 'Soil moisture sensor', bed.soil_entity ?? '', 'Shows when this bed is dry. A binary sensor counts as dry when it is off.')}
+      ${field('Dry below, %', html`<input name="soil_limit" type="number" min="1" max="100" step="any" placeholder="25" value="${bed.soil_limit}">`, 'Sensors differ. A good start is half of what it reads the day after a thorough watering.')}`,
+    setup: dialog => { wireCombos(dialog, { water_entity: ['switch', 'valve', 'script'], rain_entity: ['binary_sensor', 'sensor'], soil_entity: ['sensor', 'binary_sensor'] }, { soil_entity: 'moisture' }); },
+    async onSubmit(v) {
+      await api('PATCH', `beds/${bed.id}`, { water_entity: v.water_entity || null, water_minutes: num(v.water_minutes), rain_entity: v.rain_entity || null, rain_threshold: num(v.rain_threshold), soil_entity: v.soil_entity || null, soil_limit: num(v.soil_limit) });
+      if (v.water_entity && v.water_entity !== bed.water_entity) await attempt(() => api('POST', 'ha/sync'));
+      await show();
+      toast('Watering settings saved.');
+    },
+  });
+}
+
+const rainDialog = () => openDialog({
+  title: 'Shared rain sensor',
+  body: html`<p class="muted">Shows when automatic watering should be paused. Your own Home Assistant automations still decide whether to skip.</p>
+    ${comboBox('rain_entity', 'Rain sensor', S.water.rain_settings.rain_entity ?? '', 'A binary sensor counts as rain when it is on.')}
+    ${field('Rain limit, mm', html`<input name="rain_threshold" type="number" min="0.1" step="0.1" required value="${S.water.rain_settings.rain_threshold}">`, 'For sensors that report an amount of rain.')}`,
+  setup: dialog => { wireCombos(dialog, { rain_entity: ['binary_sensor', 'sensor'] }); },
+  async onSubmit(v) { setWater(await api('PUT', 'watering/rain', { rain_entity: v.rain_entity || null, rain_threshold: num(v.rain_threshold) })); await show(); },
+});
+
+function reminderDialog() {
+  const r = S.reminders, shown = (name, on, content) => html`<div data-when="${name}" class="stack" style="gap:16px"${attr(!on, 'hidden')}>${content}</div>`;
+  const choice = (name, on, title, text) => html`<label class="check"><input type="checkbox" name="${name}"${attr(on, 'checked')}><span><b style="font-weight:500">${title}</b><br><small class="muted">${text}</small></span></label>`;
+  return openDialog({
+    title: 'Reminders', submit: 'Save reminders',
+    body: html`${!r.service && html`<div class="notice" style="margin:0">${icon('bell')}<p>To get messages, set <b>notification_service</b> in this app's Configuration tab in Home Assistant, for example notify.mobile_app_phone, then restart Garden Manager.</p></div>`}
+      ${choice('daily', r.daily, 'Every day', "Feeds that are due, crops that have become ready and dry beds. You get nothing on days with nothing to do.")}
+      ${shown('daily', r.daily, field('Time', html`<input name="daily_at" type="time" required value="${r.daily_at}">`))}
+      ${choice('heat', r.heat, 'Before a hot day', 'Sent the evening before, so you can water early and put up shade cloth. Hot days also show on the dashboard.')}
+      ${shown('heat', r.heat, html`<div class="row">${field('Time', html`<input name="heat_at" type="time" required value="${r.heat_at}">`)}
+          ${field(`Hot means at least, ${unit.heatName()}`, html`<input name="heat_from" type="number" min="${unit.fromC(20)}" max="${unit.fromC(60)}" step="any" required value="${unit.fromC(r.heat_from)}">`)}</div>
+        ${comboBox('weather_entity', 'Forecast from', r.weather_entity ?? '', 'A weather service that is set up in Home Assistant.')}`)}`,
+    extra: r.service && html`<button class="btn quiet start" type="button" data-test>Send a test</button>`,
+    setup(dialog, form) {
+      wireCombos(dialog, { weather_entity: ['weather'] });
+      for (const name of ['daily', 'heat']) form.elements[name].onchange = event => { $(`[data-when=${name}]`, dialog).hidden = !event.target.checked; };
+      const test = $('[data-test]', dialog);
+      if (test) test.onclick = async () => { test.disabled = true; await attempt(actions['notify-test']); test.disabled = false; };
+    },
+    async onSubmit(v) {
+      S.reminders = await api('PUT', 'reminders', { daily: Boolean(v.daily), daily_at: v.daily_at, heat: Boolean(v.heat), heat_at: v.heat_at, heat_from: unit.toC(num(v.heat_from)), weather_entity: v.weather_entity || null });
+      await show();
+      const { next, service } = S.reminders, first = Object.values(next).sort()[0];
+      toast(!first ? 'Reminders are off.' : service ? `Reminders saved. The next check is ${relDay(first.slice(0, 10))} at ${clock(first.slice(11, 16))}.` : 'Reminders saved. They start once a notification service is set.');
+    },
+  });
+}
+
+/** Send a watering command and show the outcome. One that failed can still have had an effect, so look again. */
+async function waterCommand(path, body) {
+  try { setWater(await api('POST', path, body)); }
+  catch (error) { await load.water().catch(() => {}); throw error; }
+  finally { page.refresh?.(); }
+}
+
+function waterNowDialog(id) {
+  const z = found(S.water.zones.find(z => z.bed_id === Number(id))), script = z.domain === 'script';
+  const others = S.water.zones.filter(o => o.entity_id === z.entity_id && o.bed_id !== z.bed_id).map(o => o.bed_name);
+  return openDialog({
+    title: `Water ${z.bed_name} now?`, submit: script ? 'Run script' : 'Start watering',
+    body: html`${z.rain?.paused && html`<div class="notice rain" style="margin:0">${icon('rain')}<p>${rainText(z.rain)}.</p></div>`}
+      <p>${script ? html`This runs ${z.entity_name}. The script controls how long the water stays on.` : html`This turns on ${z.entity_name}, then turns it off when the time is up.`}
+        ${others.length > 0 && ` It also waters ${others.join(', ')}.`}</p>
+      ${!script && field('Minutes', html`<input name="minutes" type="number" min="1" max="${S.status.max_water_minutes}" required value="${z.minutes}" autofocus>`)}`,
+    async onSubmit(v) {
+      await waterCommand(`beds/${z.bed_id}/water/start`, script ? {} : { minutes: num(v.minutes) });
+      toast(script ? `${z.entity_name} started.` : `Watering ${z.bed_name} for ${plural(num(v.minutes), 'minute')}.`);
+    },
+  });
+}
+
+const whenField = () => field('When', html`<input name="when" type="datetime-local" max="${today()}T23:59">`, 'Leave empty for now.');
+
+const waterLogDialog = id => openDialog({
+  title: 'Log watering', submit: 'Log watering',
+  body: S.beds.length ? html`${field('Bed', html`<select name="bed" required>${bedOptions(id ?? S.log.bed)}</select>`)}
+      <div class="row">${field('Minutes', html`<input name="minutes" type="number" min="0.5" step="any" inputmode="decimal">`, 'Optional')}
+        ${field(`Amount, ${unit.volumeName()}`, html`<input name="litres" type="number" min="0.1" step="any" inputmode="decimal">`, 'Optional')}</div>
+      ${whenField()}${field('Notes', html`<textarea name="notes" maxlength="2000"></textarea>`)}`
+    : html`<p>Add a bed before logging watering.</p>`,
+  onSubmit: S.beds.length ? async v => {
+    await api('POST', 'activity', { type: 'watering', bed_id: Number(v.bed), duration_min: num(v.minutes), litres: v.litres ? unit.toLitres(num(v.litres)) : null, occurred_at: v.when || null, notes: v.notes });
+    await show();
+    toast('Watering logged.');
+  } : undefined,
+});
+
+const noteDialog = () => openDialog({
+  title: 'Add note', submit: 'Add note',
+  body: html`${field('Note', html`<textarea name="notes" required maxlength="2000" placeholder="Aphids on the kale, sprayed with soapy water" autofocus></textarea>`)}
+    ${field('Bed', html`<select name="bed">${bedOptions(S.log.bed, 'Whole garden')}</select>`)}${whenField()}`,
+  async onSubmit(v) { await api('POST', 'activity', { type: 'note', bed_id: num(v.bed), notes: v.notes, occurred_at: v.when || null }); await show(); toast('Note added.'); },
+});
+
+const PRODUCTS = [['Liquid seaweed', 'liquid', 14, 10, 'mL', 9, 'L'], ['Fish emulsion', 'liquid', 14, null, 'mL', 9, 'L'], ['Slow-release granules', 'granular', 42, null, 'g', 1, 'm2']];
+
+function feedDialog(id) {
+  const feed = id && found(S.feeds.find(f => f.id === Number(id))), f = feed || { feed_type: 'liquid', dose_unit: 'mL', dose_per_unit: 'L', dose_per: 9, interval_days: 14, next_due: today(), bed_id: S.beds[0]?.id };
+  return openDialog({
+    title: feed ? 'Edit schedule' : 'Add a feeding schedule', submit: feed ? 'Save schedule' : 'Add schedule',
+    body: html`${!feed && html`<div class="chips">${PRODUCTS.map((p, i) => html`<button type="button" class="chip" data-product="${i}">${p[0]}, every ${p[2]} days</button>`)}</div>`}
+      <div class="row">${field('Product', html`<input name="product" required maxlength="80" value="${f.product}" autofocus>`)}
+        ${field('Type', html`<select name="feed_type">${options([['liquid', 'Liquid'], ['granular', 'Granular'], ['foliar', 'Foliar spray']], f.feed_type)}</select>`)}</div>
+      <fieldset class="fieldset"><legend>Dose rate</legend><div class="row" style="grid-template-columns:repeat(auto-fit,minmax(88px,1fr))">
+        <input name="dose_amount" type="number" min="0.01" step="any" inputmode="decimal" aria-label="Dose amount" value="${f.dose_amount}"><select name="dose_unit" aria-label="Dose unit">${options(['mL', 'g'], f.dose_unit)}</select>
+        <input name="dose_per" type="number" min="0.01" step="any" inputmode="decimal" aria-label="Per how much" value="${f.dose_per}"><select name="dose_per_unit" aria-label="Per unit">${options([['L', 'per litres'], ['m2', 'per m²'], ['plant', 'per plants']], f.dose_per_unit)}</select></div>
+        <small class="muted">Copy this from the label, for example 10 mL per 9 litres.</small></fieldset>
+      <div class="row">${field('Bed', html`<select name="bed_id">${bedOptions(f.bed_id, 'Any bed')}</select>`)}
+        ${field('Crop', html`<select name="crop_id">${options([['', 'Everything in the bed'], ...S.crops.map(c => [c.id, c.name])], f.crop_id)}</select>`)}</div>
+      <div class="row">${field('Repeat every, days', html`<input name="interval_days" type="number" min="1" max="730" required value="${f.interval_days}">`)}
+        ${field('Next due', html`<input name="next_due" type="date" min="2000-01-01" max="2099-12-31" required value="${f.next_due}">`)}</div>
+      ${field('Notes', html`<textarea name="notes" maxlength="2000">${f.notes}</textarea>`)}`,
+    extra: feed && html`<button class="btn quiet danger start" type="button" data-delete>Delete schedule</button>`,
+    setup(dialog, form) {
+      $$('[data-product]', dialog).forEach(b => b.onclick = () => {
+        const [product, type, days, dose, doseUnit, per, perUnit] = PRODUCTS[b.dataset.product], next = { product, feed_type: type, interval_days: days, dose_amount: dose ?? '', dose_unit: doseUnit, dose_per: per, dose_per_unit: perUnit };
+        for (const [name, value] of Object.entries(next)) form.elements.namedItem(name).value = value;
+      });
+      const remove = $('[data-delete]', dialog);
+      if (remove) remove.onclick = () => {
+        dialog.close();
+        confirmDialog(`Delete ${feed.product}?`, 'The schedule stops. Past applications stay in the activity log.', 'Delete schedule', async () => { await api('DELETE', `feeds/${feed.id}`); await show(); });
+      };
+    },
+    async onSubmit(v) {
+      await api(feed ? 'PATCH' : 'POST', feed ? `feeds/${feed.id}` : 'feeds', { ...v, dose_amount: num(v.dose_amount), dose_per: num(v.dose_per), interval_days: num(v.interval_days), bed_id: num(v.bed_id), crop_id: v.crop_id || null });
+      await show();
+      toast(feed ? 'Schedule saved.' : 'Schedule added.');
+    },
+  });
+}
+
+/** Concentrate in mL for each way of mixing. Volumes are in litres. */
+const mix = {
+  dose: ({ volume, dose, per }) => dose / per * volume,
+  ratio: ({ volume, ratio }) => volume * 1000 / ratio,
+  // The injector adds 1 part stock to N parts water, so the stock has to be N times stronger.
+  stock: ({ volume, dose, per, ratio }) => dose / per * ratio * volume,
+};
+
+function calcDialog(id) {
+  const feed = S.feeds.find(f => f.id === Number(id));
+  return openDialog({
+    title: 'Dilution calculator',
+    body: html`${segment('mode', [['dose', 'Can or tank'], ['ratio', 'Ratio'], ['stock', 'Injector stock']], 'dose')}
+      <p class="small muted" id="calc-help"></p>
+      <div class="row" data-for="dose stock">${field('Dose, mL', html`<input name="dose" type="number" min="0.01" step="any" inputmode="decimal" value="${feed?.dose_amount ?? 10}">`)}
+        ${field('Per litres of water', html`<input name="per" type="number" min="0.01" step="any" inputmode="decimal" value="${feed?.dose_per ?? 9}">`)}</div>
+      <div data-for="ratio stock">${field('Ratio, 1 part to', html`<input name="ratio" type="number" min="1" step="any" inputmode="decimal" value="100">`)}</div>
+      <div>${field(new Raw('<b id="calc-volume" style="font-weight:500"></b>'), html`<input name="volume" type="number" min="0.01" step="any" inputmode="decimal" value="${imperial() ? 2 : 9}">`)}
+        <div class="chips" style="margin-top:8px">${(imperial() ? [1, 2, 5, 25] : [2, 5, 9, 20, 100]).map(v => html`<button type="button" class="chip" data-volume="${v}">${v} ${imperial() ? 'gal' : 'L'}</button>`)}</div></div>
+      <output class="result" aria-live="polite" id="calc-result"></output>`,
+    setup(dialog, form) {
+      const text = {
+        dose: ['Mix a watering can or spray tank at the rate on the label.', 'Water in the can or tank'],
+        ratio: ['For labels that give a ratio, such as 1:100. One part concentrate to that many parts water.', 'Water to treat'],
+        stock: ['Fill the injector\'s stock bottle so the hose delivers the label rate.', 'Stock bottle size'],
+      };
+      const update = () => {
+        const mode = form.mode.value, volume = unit.toLitres(num(form.volume.value)), v = { volume, dose: num(form.dose.value), per: num(form.per.value), ratio: num(form.ratio.value) };
+        $$('[data-for]', dialog).forEach(e => { e.hidden = !e.dataset.for.includes(mode); });
+        $('#calc-help', dialog).textContent = text[mode][0];
+        $('#calc-volume', dialog).textContent = `${text[mode][1]}, ${unit.volumeName()}`;
+        const ml = mix[mode](v), result = $('#calc-result', dialog);
+        if (!(ml > 0) || !Number.isFinite(ml)) return void (result.textContent = 'Fill in every box to see the amount.');
+        const amount = `${round(ml, ml < 10 ? 2 : 1)} mL`, extra = imperial() ? ` (${round(ml / 29.5735, 2)} fl oz)` : '';
+        result.innerHTML = put(mode === 'stock' && ml > volume * 1000
+          ? html`<strong>Too strong</strong>This rate needs ${amount} in a ${unit.volume(volume)} bottle. Use an injector with a lower ratio.`
+          : html`<strong class="nums">${amount}</strong>${extra} concentrate ${mode === 'stock' ? html`in the bottle, topped up with water to ${unit.volume(volume)}. Treats ${unit.volume(volume * v.ratio)}.` : html`for ${unit.volume(volume)} of water.`}`);
+      };
+      form.oninput = update;
+      $$('[data-volume]', dialog).forEach(b => b.onclick = () => { form.volume.value = b.dataset.volume; update(); });
+      update();
+    },
+  });
+}
+
+const plantedTogether = plant => S.plants.filter(p => p.bed_id === plant.bed_id && p.crop_id === plant.crop_id && p.planted_on === plant.planted_on && p.method === plant.method).length;
+const groupCheck = (plant, text) => plantedTogether(plant) > 1 && html`<label class="check"><input type="checkbox" name="group"><span>${text} all ${plantedTogether(plant)} ${plant.crop_name} plants from ${fmtDay(plant.planted_on)}</span></label>`;
+const findPlant = id => S.plants.find(p => p.id === Number(id));
+const afterPlant = async () => { await Promise.all([load.plants(), load.past(Plan.bed.id)]); if (!findPlant(Plan.selected)) Plan.selected = null; Plan.draw(); };
+
+/** Choose what was picked, for when no plant has been selected on a plan. */
+const harvestPicker = () => {
+  const first = new Map();  // the planting that is ready first, for each crop in each bed
+  for (const p of S.plants.filter(p => p.planted_on <= today()).sort((a, b) => a.harvest_from.localeCompare(b.harvest_from))) {
+    const key = `${p.bed_id}/${p.crop_id}`;
+    if (!first.has(key)) first.set(key, p);
+  }
+  return openDialog({
+    title: 'What did you pick?', close: 'Cancel',
+    body: first.size ? html`<div>${[...first.values()].map(p => html`<button type="button" class="pick" data-pick="${p.id}">${familyDot(S.crop.get(p.crop_id).family)}<span>${p.crop_name}<small class="muted">${p.bed_name}</small></span>
+        ${p.harvest_from <= today() ? html`<span class="tag ok">Ready</span>` : html`<span class="small muted">Ready ${relDay(p.harvest_from)}</span>`}</button>`)}</div>`
+      : html`<p>Nothing is growing yet. Plant something in a bed first.</p>`,
+    setup(dialog) { $$('[data-pick]', dialog).forEach(b => b.onclick = () => { dialog.close(); harvestDialog(findPlant(b.dataset.pick)); }); },
+  });
+};
+
+const harvestDialog = plant => openDialog({
+  title: `Harvest ${plant.crop_name}`, submit: 'Log harvest',
+  body: html`<p class="muted">From ${plant.bed_name}, ${plant.method === 'seed' ? 'sown' : 'planted'} ${fmtDay(plant.planted_on)}</p>
+    <div class="row">${field(`Weight, ${unit.weightName()}`, html`<input name="weight" type="number" min="0.1" step="any" inputmode="decimal" autofocus>`, 'Optional')}
+      ${field('Pieces', html`<input name="quantity" type="number" min="1" step="1" inputmode="numeric">`, 'Optional')}</div>
+    ${whenField()}${field('Notes', html`<textarea name="notes" maxlength="2000"></textarea>`)}
+    <label class="check"><input type="checkbox" name="finished"><span>Finished, remove from the bed</span></label><div data-group hidden>${groupCheck(plant, 'Remove')}</div>`,
+  setup: (dialog, form) => { form.finished.onchange = () => { $('[data-group]', dialog).hidden = !form.finished.checked; }; },
+  async onSubmit(v) {
+    await api('POST', `plants/${plant.id}/harvest`, { weight_g: v.weight ? unit.toGrams(num(v.weight)) : null, quantity: num(v.quantity), notes: v.notes, occurred_at: v.when || null, remove: Boolean(v.finished), group: Boolean(v.finished && v.group) });
+    await (page === bedPage ? afterPlant() : show());
+    toast(v.finished ? 'Harvest logged and plants removed.' : 'Harvest logged.');
+  },
+});
+
+const removeDialog = plant => openDialog({
+  title: `Remove ${plant.crop_name}?`, submit: 'Remove from bed', danger: true,
+  body: html`<p>It leaves the plan but stays in your activity log.</p>${field('Reason', html`<input name="reason" maxlength="200" placeholder="Bolted, disease, end of season">`, 'Optional')}${groupCheck(plant, 'Remove')}`,
+  async onSubmit(v) { await api('POST', `plants/${plant.id}/remove`, { reason: v.reason, group: Boolean(v.group) }); await afterPlant(); toast('Removed from the bed.'); },
+});
+
+const pastDialog = () => {
+  const bed = Plan.bed, W = bed.width_cm, L = bed.length_cm;
+  const areas = { all: [0, 0, W, L], left: [0, 0, W / 2, L], right: [W / 2, 0, W / 2, L], top: [0, 0, W, L / 2], bottom: [0, L / 2, W, L / 2] };
+  return openDialog({
+    title: 'Add an earlier crop', submit: 'Add crop',
+    body: html`<p class="muted">Garden Manager uses it to warn you when the same plant family would return to a spot too soon.</p>
+      <div class="row">${field('Crop', html`<select name="crop_id" required autofocus>${options([['', 'Choose a crop'], ...S.crops.map(c => [c.id, c.name])])}</select>`)}
+        ${field('Finished around', html`<input name="ended_on" type="date" min="2000-01-01" max="${today()}" required>`)}</div>
+      ${field(`Where in ${bed.name}`, html`<select name="area">${options([['all', 'The whole bed'], ['left', 'Left half'], ['right', 'Right half'], ['top', 'Top half'], ['bottom', 'Bottom half']])}</select>`)}`,
+    async onSubmit(v) {
+      const [x_cm, y_cm, width_cm, length_cm] = areas[v.area], { id } = await api('POST', `beds/${bed.id}/history`, { crop_id: v.crop_id, ended_on: v.ended_on, x_cm, y_cm, width_cm, length_cm });
+      await load.past(bed.id);
+      Plan.shown = `hand${id}`;
+      Plan.draw();
+    },
+  });
+};
+
+const plantDialog = plant => openDialog({
+  title: `Edit ${plant.crop_name}`,
+  body: html`${field('Variety', html`<input name="variety" maxlength="80" value="${plant.variety}" placeholder="Grosse Lisse" autofocus>`)}
+    <div class="row">${field('Date planted', html`<input name="planted_on" type="date" min="2000-01-01" max="2099-12-31" required value="${plant.planted_on}">`)}
+      <fieldset class="fieldset"><legend>Started as</legend>${segment('method', [['seedling', 'Seedling'], ['seed', 'Seed']], plant.method)}</fieldset></div>
+    ${field('Notes', html`<textarea name="notes" maxlength="2000">${plant.notes}</textarea>`)}`,
+  async onSubmit(v) { await api('PATCH', `plants/${plant.id}`, v); await afterPlant(); },
+});
+
+function cropDialog(crop) {
+  const chips = (ids, kind) => ids.length ? html`<div class="chips">${ids.map(id => html`<span class="chip ${kind}" style="cursor:default">${S.crop.get(id).name}</span>`)}</div>` : html`<p class="muted">None recorded</p>`;
+  const kin = family(crop.family);
+  return openDialog({
+    title: crop.name,
+    body: html`<p>${crop.notes}</p><dl class="facts" style="margin:0"><dt>Family</dt><dd>${kin.label}${kin.label !== crop.family && html` <span class="muted">${crop.family}</span>`}</dd>
+        <dt>Spacing</dt><dd>${unit.short(crop.spacing_cm)}</dd><dt>First harvest</dt><dd>About ${crop.days_to_maturity} days from sowing${crop.seedling_days > 0 && crop.transplant_months.length > 0 && `, ${Math.max(7, crop.days_to_maturity - crop.seedling_days)} from a seedling`}</dd>
+        <dt>Sun</dt><dd>${crop.sun}</dd><dt>Water</dt><dd>${crop.water_needs}</dd>
+        ${LANES.map(([, label, key]) => crop[key].length > 0 && html`<dt>${label}</dt><dd>${monthNames(crop[key]).replace(/^./, c => c.toUpperCase())}</dd>`)}</dl>
+      <div><h3 style="margin-bottom:6px">Good companions</h3>${chips(crop.companions, 'good')}</div><div><h3 style="margin-bottom:6px">Keep apart</h3>${chips(crop.antagonists, 'bad')}</div>`,
+    extra: html`${crop.is_custom && html`<button type="button" class="btn quiet danger start" data-do="delete">Delete crop</button>`}
+      ${crop.is_edited && html`<button type="button" class="btn quiet start" data-do="reset">Undo my edits</button>`}
+      <button type="button" class="btn" data-do="edit">${icon('pencil')}Edit crop</button>`,
+    setup(dialog) {
+      const run = {
+        edit: () => { dialog.close(); cropEditDialog(crop); },
+        reset: () => attempt(async () => { await api('POST', `crops/${crop.id}/reset`); dialog.close(); await show(); toast(`${crop.name} is back to the supplied values.`); }),
+        delete: () => { dialog.close(); confirmDialog(`Delete ${crop.name}?`, 'This removes it from the planner.', 'Delete crop', async () => { await api('DELETE', `crops/${crop.id}`); await show(); }); },
+      };
+      $$('[data-do]', dialog).forEach(b => b.onclick = run[b.dataset.do]);
+    },
+  });
+}
+
+function cropEditDialog(crop) {
+  const c = crop ?? { spacing_cm: 30, days_to_maturity: 70, seedling_days: 0, harvest_days: 28, sun: 'Full Sun', water_needs: 'Medium', sow_months: [], transplant_months: [], harvest_months: [], companions: [], antagonists: [] };
+  const months = (name, label) => html`<fieldset class="fieldset"><legend>${label}</legend><div class="month-pick">${MONTHS.map((m, i) =>
+    html`<label class="chip"><input type="checkbox" data-list name="${name}" value="${i + 1}" aria-label="${m}"${attr(c[name].includes(i + 1), 'checked')}>${m.slice(0, 3)}</label>`)}</div></fieldset>`;
+  const others = (name, label) => html`<fieldset class="fieldset"><legend>${label}</legend><div class="scroll-box chips">${S.crops.filter(o => o.id !== crop?.id).map(o =>
+    html`<label class="chip"><input type="checkbox" data-list name="${name}" value="${o.id}"${attr(c[name].includes(o.id), 'checked')}>${o.name}</label>`)}</div></fieldset>`;
+  const number = (name, value, min, step = 1) => html`<input name="${name}" type="number" min="${min}" step="${step}" required value="${value}">`;
+  return openDialog({
+    title: crop ? `Edit ${crop.name}` : 'Add a crop', submit: crop ? 'Save crop' : 'Add crop', wide: true,
+    body: html`<div class="row">${field('Name', html`<input name="name" required maxlength="60" value="${c.name}" autofocus>`)}
+        ${field('Plant family', html`<input name="family" required maxlength="60" list="families" value="${c.family}"><datalist id="families">${[...new Set([...Object.keys(FAMILIES), ...S.crops.map(o => o.family)])].map(f => html`<option value="${f}">${family(f).label}</option>`)}</datalist>`)}</div>
+      <div class="row">${field(`Spacing, ${unit.shortName()}`, number('spacing', unit.fromCm(c.spacing_cm), 1, 'any'))}${field('Sun', html`<select name="sun">${options(['Full Sun', 'Part Shade'], c.sun)}</select>`)}
+        ${field('Water needs', html`<select name="water_needs">${options(['Low', 'Medium', 'High'], c.water_needs)}</select>`)}</div>
+      <div class="row">${field('Days to first harvest', number('days_to_maturity', c.days_to_maturity, 1), 'From sowing seed')}${field('Age of a seedling, days', number('seedling_days', c.seedling_days, 0), 'When planted out')}
+        ${field('Harvest lasts, days', number('harvest_days', c.harvest_days, 1))}</div>
+      ${months('sow_months', 'Sow seed')}${months('transplant_months', 'Plant seedlings')}${months('harvest_months', 'Harvest')}
+      ${others('companions', 'Good companions')}${others('antagonists', 'Keep apart')}
+      ${field('Notes', html`<textarea name="notes" maxlength="2000">${c.notes}</textarea>`)}`,
+    async onSubmit({ spacing, ...v }) {
+      for (const key of ['sow_months', 'transplant_months', 'harvest_months']) v[key] = v[key].map(Number);
+      for (const key of ['days_to_maturity', 'seedling_days', 'harvest_days']) v[key] = num(v[key]);
+      await api(crop ? 'PATCH' : 'POST', crop ? `crops/${crop.id}` : 'crops', { ...v, spacing_cm: Math.round(unit.toCm(num(spacing))) });
+      await show();
+      toast(crop ? 'Crop saved.' : `${v.name} added to the planner.`);
+    },
+  });
+}
+
+// ---------------------------------------------------------------- actions
+
+const actions = {
+  theme() { theme.next(); },
+  'log-water': ({ id }) => waterLogDialog(id && found(S.beds.find(b => b.id === Number(id))).id),
+  'log-note': noteDialog,
+  async 'log-more'() { await load.log({ more: true }); paint($('#log'), logList()); },
+  async 'delete-log'({ id }) {
+    const entry = found(S.log.items.find(e => e.id === Number(id)));
+    return confirmDialog(`Delete “${entry.title}”?`, 'This only removes the log entry.', 'Delete entry', async () => { await api('DELETE', `activity/${id}`); await show(); });
+  },
+  async sync() {
+    const { added } = await api('POST', 'ha/sync');
+    await show();
+    toast(added ? `Added ${plural(added, 'watering run')} from Home Assistant.` : 'Already up to date with Home Assistant.');
+  },
+  async 'apply-feed'({ id }) {
+    const { feed, activity_id: entry, previous_due: before } = await api('POST', `feeds/${id}/apply`);
+    await show();
+    toast(`${feed.product} applied. Next due ${fmtDay(feed.next_due)}.`, {
+      undo: async () => { await api('DELETE', `activity/${entry}`); await api('PATCH', `feeds/${id}`, { next_due: before }); await show(); },
+    });
+  },
+  'edit-feed': ({ id }) => feedDialog(id),
+  calc: ({ id }) => calcDialog(id),
+  async 'notify-test'() { const { sent_to: to } = await api('POST', 'notifications/test'); toast(`Test sent to ${to}.`); },
+  async 'notify-due'() { const { sent_to: to } = await api('POST', 'notifications/due'); toast(to ? `Reminder sent to ${to}.` : "Nothing is due, so nothing was sent."); },
+  'edit-bed': ({ id }) => bedDialog(id ? found(S.beds.find(b => b.id === Number(id))) : undefined),
+  'delete-bed'({ id }) {
+    const bed = found(S.beds.find(b => b.id === Number(id))), count = S.plants.filter(p => p.bed_id === bed.id).length;
+    return confirmDialog(`Delete ${bed.name}?`, `This deletes the bed${count ? `, its ${plural(count, 'plant')}` : ''} and its feeding schedules. Activity log entries are kept.`, 'Delete bed',
+      async () => { await api('DELETE', `beds/${bed.id}`); location.hash = '#/beds'; });
+  },
+  link: ({ id }) => linkDialog(id),
+  rain: rainDialog,
+  reminders: reminderDialog,
+  'water-now': ({ id }) => waterNowDialog(id),
+  async 'water-stop'({ id }) {
+    await waterCommand(`beds/${id}/water/stop`);
+    const on = S.water.zones.some(z => z.bed_id === Number(id) && z.on);
+    toast(on ? 'Turning off. Waiting for the device to confirm.' : 'Water turned off.');
+  },
+  tool({ id }) { if (performance.now() - Plan.draggedAt > 80) Plan.setTool(id); },
+  deselect() { Plan.select(null); },
+  'close-fits'() { Plan.select(null); },
+  'all-fits'() { Plan.allFits = true; Plan.draw(); },
+  async 'plant-here'({ id }) {
+    const crop = S.crop.get(id), start = bestStart(crop), [plant] = await Plan.place([Plan.spot], id, start, null);
+    Plan.select(plant.id);
+    Plan.reveal('.stage');
+    toast(`${crop.name} ${start === 'seed' ? 'sown' : 'planted'}.`, { undo: async () => { await api('DELETE', `plants/${plant.id}`); await afterPlant(); } });
+  },
+  'show-past'({ id }) { Plan.shown = Plan.shown === id ? null : id; Plan.draw(); },
+  'all-past'() { Plan.allPast = true; Plan.draw(); },
+  'add-past': pastDialog,
+  async 'delete-past'({ id }) {
+    const { crop_id, ended_on, area } = found(S.past.crops.find(e => e.id === Number(id))), bed = Plan.bed.id;
+    const refresh = async () => { await load.past(bed); Plan.draw(); };
+    await api('DELETE', `history/${id}`);
+    await refresh();
+    toast('Earlier crop deleted.', { undo: async () => { await api('POST', `beds/${bed}/history`, { crop_id, ended_on, ...area }); await refresh(); } });
+  },
+  harvest: ({ id }) => harvestDialog(found(findPlant(id))),
+  'pick-harvest': harvestPicker,
+  'edit-plant': ({ id }) => plantDialog(found(findPlant(id))),
+  'remove-plant': ({ id }) => removeDialog(found(findPlant(id))),
+  'delete-plant': ({ id }) => confirmDialog('Delete this plant?', 'Use this only for a mistake. It is also taken out of the activity log.', 'Delete plant',
+    async () => { await api('DELETE', `plants/${id}`); await afterPlant(); }),
+  crop: ({ id }) => cropDialog(S.crop.get(id)),
+  'edit-crop': () => cropEditDialog(),
+  'plant-now'(_, button) { S.planner.now = !S.planner.now; button.setAttribute('aria-pressed', S.planner.now); paint($('#gantt'), gantt()); },
+  'clear-filters'() { S.planner = { search: '', family: '', now: false }; return show(); },
+};
+const changes = {
+  async 'log-bed'(value) { S.log.bed = value; await load.log(); paint($('#log'), logList()); },
+  async 'log-type'(value) { S.log.type = value; await load.log(); paint($('#log'), logList()); },
+  async 'rotation-years'(value) { S.past.years = (await api('PUT', 'rotation', { years: Number(value) })).years; Plan.draw(); },
+  period(value) { S.period = value; return show(); },
+  'planner-family'(value) { S.planner.family = value; paint($('#gantt'), gantt()); },
+  'palette-pick'(value) { if (value !== (Plan.tool ?? '')) Plan.setTool(value || Plan.tool); },
+};
+const inputs = {
+  planner(value) { S.planner.search = value; paint($('#gantt'), gantt()); },
+  palette(value) { Plan.search = value; paint($('#palette-list'), Plan.palette()); },
+};
+
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-act]');
+  if (!button || button.disabled) return;
+  let result;
+  try { result = actions[button.dataset.act](button.dataset, button); } catch (error) { return toast(error.message, { bad: true }); }
+  if (!(result instanceof Promise)) return;
+  const isDialog = $('dialog[open]');
+  if (!isDialog) button.disabled = true;
+  try { await attempt(() => result); } finally { button.disabled = false; }
+});
+document.addEventListener('change', event => {
+  const { change } = event.target.dataset;
+  if (change) attempt(async () => changes[change](event.target.value));
+  if (event.target.name === 'method' && event.target.closest('#plant-as')) Plan.method = event.target.value;
+  if (event.target.id === 'plant-date') { Plan.date = event.target.value === today() ? null : event.target.value || null; Plan.draw(); }
+});
+document.addEventListener('input', event => inputs[event.target.dataset.input]?.(event.target.value));
+
+// ---------------------------------------------------------------- theme
+
+/** Follow the Home Assistant theme when embedded, otherwise the system setting. */
+const theme = {
+  modes: ['auto', 'light', 'dark'], tokens: { '--primary-background-color': '--bg', '--card-background-color': '--card', '--primary-text-color': '--ink', '--secondary-text-color': '--ink2' },
+  get mode() { try { return localStorage.getItem('garden-theme') ?? 'auto'; } catch { return 'auto'; } },
+  next() {
+    try { localStorage.setItem('garden-theme', this.modes[(this.modes.indexOf(this.mode) + 1) % 3]); } catch { /* storage is blocked, keep the current mode */ }
+    this.apply();
+  },
+  colour(value) {
+    const probe = document.createElement('i');
+    probe.style.color = value;
+    document.body.append(probe);
+    const [r, g, b, a = 1] = getComputedStyle(probe).color.match(/[\d.]+/g)?.map(Number) ?? [];
+    probe.remove();
+    return value && b !== undefined && a === 1 ? [r, g, b] : null;
+  },
+  light: rgb => rgb.map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0),
+  contrast(a, b) { const [x, y] = [this.light(a), this.light(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); },
+  parent() {
+    try {
+      if (window.parent === window) return null;
+      const style = getComputedStyle(window.parent.document.documentElement);
+      return Object.fromEntries(Object.entries(this.tokens).map(([from, to]) => [to, this.colour(style.getPropertyValue(from).trim())]));
+    } catch { return null; }  // embedded by another site
+  },
+  apply() {
+    const root = document.documentElement, mode = this.mode, outer = this.parent();
+    Object.values(this.tokens).forEach(name => root.style.removeProperty(name));
+    let dark = mode === 'dark' || (mode === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    if (mode === 'auto' && outer?.['--bg']) {
+      dark = this.light(outer['--bg']) < .2;
+      // Only take over colours that stay readable. Some themes use images or clear cards.
+      const { '--bg': bg, '--card': card, '--ink': ink, '--ink2': ink2 } = outer;
+      if (card && ink && ink2 && [bg, card].every(s => this.contrast(s, ink) >= 4.5 && this.contrast(s, ink2) >= 3 && this.light(s) < .2 === dark)) {
+        Object.entries(outer).forEach(([name, rgb]) => root.style.setProperty(name, `rgb(${rgb})`));
+      }
+    }
+    root.dataset.theme = dark ? 'dark' : 'light';
+    const label = { auto: 'Automatic', light: 'Light', dark: 'Dark' }[mode], button = $('#theme');
+    paint(button, icon({ auto: 'auto', light: 'sun', dark: 'moon' }[mode]));
+    button.title = `Theme: ${label}`;
+    button.setAttribute('aria-label', `Theme: ${label}. Change theme`);
+  },
+  watch() {
+    this.apply();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.apply());
+    try { if (window.parent !== window) new MutationObserver(() => this.apply()).observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['style'] }); } catch { /* embedded by another site */ }
+  },
+};
+
+// ---------------------------------------------------------------- routing and polling
+
+const PAGES = [['', dashboard, 'dashboard'], ['beds', beds, 'grid'], ['watering', watering, 'waterLine'], ['feeding', feeding, 'flask'], ['harvest', harvests, 'basket'], ['planner', planner, 'calendar']];
+let page = null, visit = 0, drawnOn = '';
+
+function route() {
+  const [path, query] = location.hash.replace(/^#\/?/, '').split('?'), [name, id] = path.split('/');
+  const found = PAGES.find(p => p[0] === name) ?? PAGES[0];
+  return { name: found[0], id, query: new URLSearchParams(query), page: found[0] === 'beds' && id ? bedPage : found[1] };
+}
+
+function paintStatus() {
+  const { mode, connected, error } = S.status, box = $('#link-state'), well = connected && !S.lost;
+  box.classList.toggle('off', !well);
+  box.title = S.lost ?? error ?? (mode === 'demo' ? 'Running without Home Assistant. Devices are simulated.' : '');
+  paint(box, html`${icon(well ? 'home' : 'alert')}<span>${S.lost ? 'Not connected' : mode === 'demo' ? 'Demo mode' : connected ? 'Connected' : 'Home Assistant offline'}</span>`);
+}
+
+/** Load and draw the current page. Also used to refresh it after a change. */
+async function show() {
+  const at = route(), own = ++visit;
+  const moved = page !== at.page;
+  await at.page.load(at);
+  if (own !== visit) return;  // the person has already gone elsewhere
+  reached();
+  if (drawnOn !== today()) Plan.date = null;
+  drawnOn = today();
+  page = at.page;
+  document.title = `${page.title} | Garden Manager`;
+  $('#view').painted = null;
+  paint($('#view'), page.view(at));
+  page.ready?.();
+  paint($('#tabs'), PAGES.map(([name, p, symbol]) => html`<a href="#/${name}"${attr(at.name === name, 'aria-current="page"')}>${icon(symbol)}${p.title}</a>`));
+  if (moved) scrollTo(0, 0);
+}
+
+function fatal(error) {
+  paint($('#view'), html`<div class="card empty" role="alert"><h2>The garden didn't load</h2><p>${error.message}</p><button class="btn main" onclick="location.reload()">Try again</button></div>`);
+}
+const navigate = () => show().catch(fatal);
+
+let polling = false, misses = 0;
+/** An answer came in, so the page is in touch with Garden Manager. */
+function reached() {
+  misses = 0;
+  if (S.lost) { S.lost = null; paintStatus(); }
+}
+
+async function poll() {
+  if (document.hidden || polling) return;
+  polling = true;
+  try {
+    await load.status();
+    const home = page === dashboard;
+    if (page?.live) await Promise.all([load.water(), load.beds(), home && load.dash(), home && load.reminders(), home && load.log({ quiet: true })]);
+  } catch (error) {  // any action the person takes reports its own error
+    if (++misses === 1) setTimeout(poll, 2000);
+    else if (S.lost !== error.message) { S.lost = error.message; paintStatus(); page?.refresh?.(); }
+    return;
+  } finally { polling = false; }
+  reached();
+  const idle = !$('dialog[open]') && !Plan.row && !Plan.drag;
+  if (idle && (drawnOn !== today() || page?.stale?.())) await show().catch(() => {});  // tried again at the next poll
+  else if (page?.live) page.refresh();
+}
+
+(async () => {
+  theme.watch();
+  try { await Promise.all([load.status(), load.crops()]); await show(); } catch (error) { return fatal(error); }
+  addEventListener('hashchange', navigate);
+  document.addEventListener('visibilitychange', poll);
+  setInterval(poll, 10000);
+  let resizing;
+  addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (page === bedPage) Plan.draw(); else if (page === beds || page === planner) navigate(); }, 150); });
+})();
+</script>
+</body>
+</html>
