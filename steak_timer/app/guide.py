@@ -1,4 +1,4 @@
-"""Steak cooking guide and timing model for the Steak Timer integration.
+"""Steak cooking guide and timing model for Steak Timer.
 
 This module has no Home Assistant imports so it can be unit tested on its own.
 
@@ -7,7 +7,8 @@ Timing model (a solid starting point; a probe thermometer is always the final wo
 * Pan / grill: seconds per side for a 25 mm steak in a smoking-hot pan, scaled
   by (thickness / 25 mm) ** 1.3, a per-cut factor and a heat factor (grill 1.1).
   Steaks over 40 mm get a hard sear, then an oven finish (pan) or indirect heat
-  (grill), so the crust doesn't burn before the centre is done.
+  (grill), so the crust doesn't burn before the centre is done. Thick steaks that
+  barely need the finish (blue) skip it.
 * Reverse sear: 120 °C oven until the centre is ~7 °C under the eating
   temperature, then about a minute a side in a smoking-hot pan.
 * Sous vide: bath at the eating temperature; minimum time ~0.1 x mm² minutes.
@@ -24,6 +25,8 @@ from typing import Any
 MIN_THICKNESS_MM = 10
 MAX_THICKNESS_MM = 80
 THICK_FINISH_MM = 40  # above this, pan/grill switch to sear + oven/indirect finish
+THICK_SEAR_S = 150  # sear per side before that finish
+MIN_FINISH_S = 60  # a finish shorter than this isn't worth it: do it all on direct heat
 OVEN_FINISH_C = 200
 REVERSE_SEAR_OVEN_C = 120
 SOUS_VIDE_SAFE_C = 54.5  # below this, keep total bath time short
@@ -448,9 +451,11 @@ def _direct_heat(cut: Cut, don: Doneness, mm: int, method: str, flip_style: str,
         )
         lead = "Lay it flat."
 
-    if mm > THICK_FINISH_MM:
-        sear = 150
-        finish = max(120.0, (2 * side - 2 * sear) * 0.8)
+    finish = (2 * side - 2 * THICK_SEAR_S) * 0.8
+    if mm > 50:
+        warnings.append("This is a very thick steak. Reverse sear or sous vide will cook it more evenly.")
+    if mm > THICK_FINISH_MM and finish >= MIN_FINISH_S:
+        sear = THICK_SEAR_S
         steps += [
             Step("sear_1", "Sear side 1", f"Hard sear {where}. Don't move it.",
                  f"{lead} Sear side 1 for {fmt_human(sear)}.", sear),
@@ -481,18 +486,16 @@ def _direct_heat(cut: Cut, don: Doneness, mm: int, method: str, flip_style: str,
                 "Flip often doesn't apply to steaks this thick: they're seared, then finished "
                 + ("with indirect heat." if grill else "in the oven.")
             )
-        if mm > 50:
-            warnings.append("This is a very thick steak. Reverse sear or sous vide will cook it more evenly.")
     elif flip_style == "frequent":
         total = 2 * side * 0.9  # frequent flipping cooks a little faster and more evenly
         interval = 30 if total < 240 else 60
-        n = max(2, round(total / interval))
+        n = 2 * max(1, round(total / interval / 2))  # an even number, so both sides get the same heat
         each = _r5(total / n)
         for i in range(n):
             last = i == n - 1
             if i == 0:
-                alert = f"{lead} Turn it every {interval} seconds."
-                instruction = f"Lay the steak {where}. You'll turn it every {interval} seconds for an even cook."
+                alert = f"{lead} Turn it every {each} seconds."
+                instruction = f"Lay the steak {where}. You'll turn it every {each} seconds for an even cook."
             elif last:
                 alert = f"Last turn! Off the heat at {t(pull)}."
                 instruction = "Final turn."

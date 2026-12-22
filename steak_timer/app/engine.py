@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -27,6 +28,7 @@ from guide import (
     Plan,
     Step,
     build_plan,
+    fmt_human,
     fmt_temp,
 )
 
@@ -41,8 +43,21 @@ RUNNING = (COOKING, RESTING, PAUSED)
 
 EVENT_STEP = "steak_timer_step"
 EVENT_PROBE_WAIT = "steak_timer_probe_wait"
+EVENT_PROBE_CHECK = "steak_timer_probe_check"
 EVENT_FINISHED = "steak_timer_finished"
 EVENT_STOPPED = "steak_timer_stopped"
+
+# When to believe the probe. A steak creeps up to its target, so a reading that gets there in
+# small steps counts straight away. One that leaps there has to stay put for a while, and one
+# that leaps far past it (a probe that slipped out and touched the pan) never counts.
+PROBE_CREEP_C = 5.0
+PROBE_OVERSHOOT_C = 12.0
+PROBE_HOLD_S = 20.0
+PROBE_JUMP_S = 6.0  # how long a leap lasts before we mention it
+PROBE_LOST_S = 30.0  # no reading for this long means the probe is lost
+PROBE_REPEAT_S = 120.0  # how often to repeat a probe problem while the steak is waiting on it
+# After a restart, only pick up a cook that should have moved on this recently.
+RESTART_GRACE_S = 30 * 60
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "cut": "scotch_fillet",
@@ -69,7 +84,7 @@ def validate_setting(key: str, value: Any) -> Any:
     if key == "thickness":
         try:
             mm = int(round(float(value)))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise UserError(f"Thickness must be a number of millimetres, not {value!r}.") from None
         if not MIN_THICKNESS_MM <= mm <= MAX_THICKNESS_MM:
             raise UserError(f"Thickness must be between {MIN_THICKNESS_MM} and {MAX_THICKNESS_MM} mm.")
@@ -111,11 +126,12 @@ class Engine:
         self.waiting_for_probe = False
         self.paused_from: str | None = None
         self.paused_remaining: float | None = None
+        # When each step that was skipped early would have ended, so Back can pick it up again.
+        self.skipped_ends: dict[int, float] = {}
         self.probe_c: float | None = None
-        # The probe only counts once it has read below the target during this cook, so a
-        # stale reading (or a probe still in a hot pan) can't skip a raw steak to the rest.
-        self.probe_armed = False
-        self.alert: dict[str, Any] = {"seq": 0, "event": None, "message": None, "at": None}
+        self._forget_probe()
+        self.remind_at: float | None = None
+        self.alert: dict[str, Any] = {"seq": 0, "event": None, "message": None, "at": None, "acked": True}
         self.plan: Plan = self._build()
         self._load()
 
@@ -167,23 +183,15 @@ class Engine:
                 self.fahrenheit = fahrenheit
                 self.plan = self._build()  # same timings, new text
 
-    def _lowest_probe_target(self) -> float | None:
-        targets = [s.probe_target_c for s in self.plan.steps if s.probe_target_c is not None]
-        if self.plan.probe_done_c is not None:
-            targets.append(self.plan.probe_done_c)
-        return min(targets) if targets else None
-
     def update_probe(self, celsius: float | None) -> None:
         """New probe reading (None if unavailable)."""
         with self._lock:
+            if celsius is not None and not math.isfinite(celsius):
+                celsius = None
             self.probe_c = celsius
-            if not self.is_running:
-                return
-            lowest = self._lowest_probe_target()
-            if not self.probe_armed and celsius is not None and lowest is not None and celsius < lowest:
-                self.probe_armed = True
-                self._save()
-            self._check_probe()
+            if self.is_running:
+                self._track_probe(self.clock())
+                self._check_probe()
 
     # ------------------------------------------------------------------ #
     # Actions
@@ -209,16 +217,51 @@ class Engine:
             self.plan = self._build()
             self.started_at = self.clock()
             self.probe_c = None  # never trust a reading from before this cook
-            self.probe_armed = False
-            self._enter_step(0)
+            self._forget_probe()
+            self._enter_step(0, by_user=True)
 
-    def next_step(self) -> None:
+    def next_step(self, expected: int | None = None) -> None:
+        """Move on now. `expected` is the step the person was looking at when they tapped:
+        if the timer has already left it, the tap has nothing left to do."""
         with self._lock:
-            if not self.is_running or self.step_index is None:
-                raise UserError("Nothing is cooking. Press Start first.")
-            self.paused_from = None
-            self.paused_remaining = None
-            self._enter_step(self.step_index + 1)
+            index = self._running_index()
+            if expected is not None and expected != index:
+                return
+            if self.step_ends_at is not None and self.step_ends_at > self.clock():
+                self.skipped_ends[index] = self.step_ends_at
+            self._unpause()
+            self._enter_step(index + 1, by_user=True)
+
+    def previous_step(self, expected: int | None = None) -> None:
+        """Go back a step. A step that was skipped early carries on as if it hadn't been;
+        one that ran its full time starts again."""
+        with self._lock:
+            index = self._running_index()
+            if expected is not None and expected != index:
+                return
+            if index == 0:
+                raise UserError("This is the first step.")
+            now = self.clock()
+            ends = self.skipped_ends.pop(index - 1, None)
+            self._unpause()
+            target = self._probe_target()
+            if self.probe_c is not None and target is not None and self.probe_c >= target:
+                # They're overruling the probe, so ignore it until it reads below the target again.
+                self._forget_probe()
+            step = self.plan.steps[index - 1]
+            left = ends - now if ends is not None and ends > now else step.duration
+            self._enter_step(
+                index - 1,
+                start_at=now + left - step.duration,
+                message=f"Back to {step.title}, {fmt_human(max(1, left))} left.",
+                by_user=True,
+            )
+
+    def acknowledge(self, seq: int | None = None) -> None:
+        """Someone has seen the alert: every open page stops beeping."""
+        with self._lock:
+            if seq is None or seq == self.alert["seq"]:
+                self.alert["acked"] = True
 
     def pause_resume(self) -> None:
         with self._lock:
@@ -227,14 +270,16 @@ class Engine:
                 self.status = self.paused_from or COOKING
                 if not self.waiting_for_probe:
                     self.step_ends_at = now + (self.paused_remaining or 0)
-                self.paused_from = None
-                self.paused_remaining = None
+                self._unpause()
+                self.probe_changed_at = now
+                self.remind_at = now + self._patience() if self.waiting_for_probe else None
                 self._save()
-                if self.waiting_for_probe:
-                    self._check_probe()
+                self._check_probe()
                 return
             if self.status not in (COOKING, RESTING):
                 raise UserError("Nothing is cooking, so there's nothing to pause.")
+            self.acknowledge()
+            self.skipped_ends.clear()
             self.paused_from = self.status
             self.paused_remaining = self.remaining(now)
             self.step_ends_at = None
@@ -244,6 +289,7 @@ class Engine:
     def stop(self) -> None:
         with self._lock:
             was_active = self.status != READY
+            self.acknowledge()
             self._reset()
             self.plan = self._build()
             self._save()
@@ -260,80 +306,242 @@ class Engine:
                 and self.clock() >= self.step_ends_at
             ):
                 self._on_step_end()
+            self._watch_probe()
 
     # ------------------------------------------------------------------ #
     # Step machinery (call with the lock held)
     # ------------------------------------------------------------------ #
+    def _running_index(self) -> int:
+        if not self.is_running or self.step_index is None:
+            raise UserError("Nothing is cooking. Press Start first.")
+        return self.step_index
+
+    def _unpause(self) -> None:
+        self.paused_from = None
+        self.paused_remaining = None
+
     def _reset(self) -> None:
         self.status = READY
         self.step_index = None
         self.step_ends_at = None
         self.started_at = None
         self.waiting_for_probe = False
-        self.paused_from = None
-        self.paused_remaining = None
+        self.remind_at = None
+        self.skipped_ends = {}
+        self._unpause()
 
-    def _enter_step(self, index: int, prefix: str = "", start_at: float | None = None) -> None:
+    def _enter_step(
+        self,
+        index: int,
+        prefix: str = "",
+        start_at: float | None = None,
+        message: str | None = None,
+        by_user: bool = False,
+    ) -> None:
         if index >= len(self.plan.steps):
-            self._finish()
+            self._finish(by_user=by_user)
             return
         step = self.plan.steps[index]
         self.step_index = index
         self.waiting_for_probe = False
+        self.remind_at = None
         self.status = RESTING if step.phase == PHASE_REST else COOKING
         self.step_ends_at = (self.clock() if start_at is None else start_at) + step.duration
         self._save()
-        self._emit(EVENT_STEP, f"{prefix}{step.alert}")
+        self._emit(EVENT_STEP, message or f"{prefix}{step.alert}", acked=by_user)
         self._check_probe()
 
-    def _finish(self) -> None:
+    def _finish(self, by_user: bool = False) -> None:
         self._reset()
         self.status = DONE
         self._save()
-        self._emit(EVENT_FINISHED, "Time to eat! Slice across the grain and enjoy.")
+        self._emit(EVENT_FINISHED, "Time to eat! Slice across the grain and enjoy.", acked=by_user)
 
     def _on_step_end(self) -> None:
         step = self.current_step
         assert step is not None and self.step_index is not None
+        reading = self.probe_c
+        if reading is None and self.probe_lost_at is not None and self.clock() - self.probe_lost_at < PROBE_LOST_S:
+            reading = self.probe_last_c  # a brief dropout doesn't make the steak ready
         if (
             step.probe_target_c is not None
             and self.probe_entity
-            and self.probe_c is not None
-            and self.probe_c < step.probe_target_c
+            and reading is not None
+            and reading < step.probe_target_c
         ):
             # The clock says done but the probe disagrees: wait for the probe.
-            self.waiting_for_probe = True
-            self.step_ends_at = None
+            self._wait_for_probe()
             self._save()
-            self._emit(
-                EVENT_PROBE_WAIT,
-                f"Time's up, but the probe reads {self.temp(self.probe_c)}. "
-                f"I'll tell you when it hits {self.temp(step.probe_target_c)}.",
-            )
+            if self._probe_problem() is None:
+                self._emit(EVENT_PROBE_WAIT, self._waiting_message())
             return
         # Chain from the scheduled end so steps don't drift.
         self._enter_step(self.step_index + 1, start_at=self.step_ends_at)
 
+    # ------------------------------------------------------------------ #
+    # Meat probe (call with the lock held)
+    # ------------------------------------------------------------------ #
+    def _forget_probe(self) -> None:
+        """Start judging the probe from scratch."""
+        now = self.clock()
+        # The last reading below the target. Until there's been one, the probe doesn't count, so a
+        # leftover reading (or a probe still in a hot pan) can't skip a raw steak to the rest.
+        self.probe_low_c: float | None = None
+        self.probe_reached = False
+        self.probe_last_c: float | None = None  # last real reading, kept while the probe is lost
+        self.probe_changed_at = now
+        self.probe_lost_at: float | None = None
+        self.probe_high_since: float | None = None
+        self.probe_jump_since: float | None = None
+        self.probe_told: str | None = None  # the problem we've already mentioned
+
+    @property
+    def probe_armed(self) -> bool:
+        """Whether the probe has read below the target during this cook."""
+        return self.probe_low_c is not None
+
+    def _probe_target(self) -> float | None:
+        """The one temperature this plan steers by, if any."""
+        if self.plan.probe_done_c is not None:
+            return self.plan.probe_done_c
+        return next((s.probe_target_c for s in self.plan.steps if s.probe_target_c is not None), None)
+
+    def _step_probe_target(self) -> float | None:
+        """What the probe is heading for right now: this step's target, or (pan/BBQ) off the heat."""
+        step = self.current_step
+        if step is None or step.phase == PHASE_REST:
+            return None
+        return step.probe_target_c if step.probe_target_c is not None else self.plan.probe_done_c
+
+    def _patience(self) -> float:
+        """How often to give news while we wait. A steak in a low oven is in no hurry."""
+        return 120.0 if self.plan.probe_done_c is not None else 300.0
+
+    def _track_probe(self, now: float) -> None:
+        """Decide whether the latest reading means the steak has reached the target."""
+        value, target = self.probe_c, self._probe_target()
+        if value is None:
+            self.probe_high_since = self.probe_jump_since = None
+            if self.probe_lost_at is None:
+                self.probe_lost_at = now
+            return
+        self.probe_lost_at = None
+        if value != self.probe_last_c:
+            self.probe_last_c = value
+            self.probe_changed_at = now
+        if target is None:
+            return
+        if value < target:
+            first = self.probe_low_c is None
+            self.probe_low_c = value
+            self.probe_reached = False
+            self.probe_high_since = self.probe_jump_since = None
+            if first:
+                self._save()
+        elif self.probe_reached or self.probe_low_c is None:
+            pass
+        elif value - self.probe_low_c <= PROBE_CREEP_C:
+            self.probe_reached = True
+        elif value <= target + PROBE_OVERSHOOT_C:
+            self.probe_jump_since = None
+            if self.probe_high_since is None:
+                self.probe_high_since = now
+            self.probe_reached = now - self.probe_high_since >= PROBE_HOLD_S
+        else:
+            self.probe_high_since = None
+            if self.probe_jump_since is None:
+                self.probe_jump_since = now
+
     def _check_probe(self) -> None:
-        if self.status != COOKING or self.probe_c is None or self.step_index is None or not self.probe_armed:
+        """Move on if the steak has reached its target."""
+        if self.status != COOKING or self.probe_c is None or self.step_index is None or not self.probe_reached:
             return
         step = self.current_step
-        if step is None:
+        if step is None or self._step_probe_target() is None:
             return
         prefix = f"Probe reads {self.temp(self.probe_c)}. "
-        done_c = self.plan.probe_done_c
-        if done_c is not None and self.probe_c >= done_c:
+        if self.plan.probe_done_c is not None:
             # Pan/grill: it's done whatever step we're on, so go straight to the rest.
             rest = next((i for i, s in enumerate(self.plan.steps) if s.phase == PHASE_REST), len(self.plan.steps))
             self._enter_step(max(rest, self.step_index + 1), prefix=prefix)
             return
-        if step.probe_target_c is not None and self.probe_c >= step.probe_target_c:
-            self._enter_step(self.step_index + 1, prefix=prefix)
+        self._enter_step(self.step_index + 1, prefix=prefix)
 
-    def _emit(self, event: str, message: str, count: bool = True) -> None:
+    def _wait_for_probe(self, remind_in: float | None = None) -> None:
+        self.waiting_for_probe = True
+        self.step_ends_at = None
+        self.remind_at = self.clock() + (self._patience() if remind_in is None else remind_in)
+
+    def _probe_problem(self) -> str | None:
+        """'lost', 'jumped', 'hot' or 'frozen' when the probe can't be relied on right now."""
+        if not self.probe_entity or self._step_probe_target() is None:
+            return None
+        now = self.clock()
+        if self.probe_c is None:
+            return "lost" if self.probe_lost_at is not None and now - self.probe_lost_at >= PROBE_LOST_S else None
+        if self.probe_jump_since is not None and now - self.probe_jump_since >= PROBE_JUMP_S:
+            return "jumped"
+        if self.probe_low_c is None and self.probe_c >= (self._probe_target() or math.inf):
+            return "hot"
+        if self.waiting_for_probe and now - self.probe_changed_at >= self._patience() * 0.75:
+            return "frozen"
+        return None
+
+    def _waiting_message(self) -> str:
+        target = self._step_probe_target()
+        reading, goal = self.temp(self.probe_c if self.probe_c is not None else self.probe_last_c), self.temp(target)
+        if reading == goal:
+            message = f"Time's up, but the probe is just short of {goal}. I'll tell you when it gets there."
+        else:
+            message = f"Time's up, but the probe reads {reading}. I'll tell you when it hits {goal}."
+        step = self.current_step
+        if step is not None and step.key not in ("oven", "indirect_2"):
+            message += " Keep turning it so it doesn't burn."
+        return message
+
+    def _problem_message(self, problem: str) -> str:
+        if problem == "jumped":
+            return (
+                f"The probe jumped to {self.temp(self.probe_c)}, so I'm ignoring it. "
+                "Check it's still in the middle of the steak."
+            )
+        if problem == "frozen":
+            what = f"The probe has been stuck on {self.temp(self.probe_c)}."
+        elif self.probe_last_c is not None:
+            what = f"I've lost the probe. It last read {self.temp(self.probe_last_c)}."
+        else:
+            what = "I can't get a reading from the probe."
+        if self.waiting_for_probe:
+            return f"{what} Time's up, so check the steak yourself and press Next step when it's done."
+        return f"{what} I'll go by the clock until it's back."
+
+    def _watch_probe(self) -> None:
+        """Speak up when the probe can't be relied on, and while the steak is waiting on it."""
+        if self.status != COOKING:
+            return
+        now = self.clock()
+        problem = self._probe_problem()
+        if problem == "hot":  # the page asks about this one; it's normal just after Start
+            problem = None if not self.waiting_for_probe else "jumped"
+        if problem is not None:
+            repeat = self.waiting_for_probe and self.remind_at is not None and now >= self.remind_at
+            if problem != self.probe_told or repeat:
+                self.probe_told = problem
+                self.remind_at = now + PROBE_REPEAT_S
+                self._emit(EVENT_PROBE_CHECK, self._problem_message(problem))
+            return
+        self.probe_told = None
+        if self.waiting_for_probe and self.probe_c is not None and self.remind_at is not None and now >= self.remind_at:
+            self.remind_at = now + self._patience()
+            self._emit(EVENT_PROBE_WAIT, self._waiting_message())
+
+    def _emit(self, event: str, message: str, count: bool = True, acked: bool = False) -> None:
+        """Send an alert. `acked` ones come from someone's own tap, so pages don't keep beeping."""
         now = self.clock()
         if count:
-            self.alert = {"seq": self.alert["seq"] + 1, "event": event, "message": message, "at": now}
+            self.alert = {
+                "seq": self.alert["seq"] + 1, "event": event, "message": message, "at": now, "acked": acked,
+            }
         step = self.current_step
         data = {
             "message": message,
@@ -369,9 +577,10 @@ class Engine:
                 "step_ends_at": self.step_ends_at,
                 "started_at": self.started_at,
                 "waiting_for_probe": self.waiting_for_probe,
-                "probe_armed": self.probe_armed,
+                "probe_low_c": self.probe_low_c,
                 "paused_from": self.paused_from,
                 "paused_remaining": self.paused_remaining,
+                "skipped_ends": self.skipped_ends,
             },
         }
         tmp = self.state_path.with_suffix(".tmp")
@@ -389,6 +598,9 @@ class Engine:
         except (OSError, ValueError):
             _LOGGER.warning("Ignoring unreadable state file %s", self.state_path)
             return
+        if not isinstance(data, dict):
+            _LOGGER.warning("Ignoring unexpected contents in %s", self.state_path)
+            return
         for key, value in (data.get("settings") or {}).items():
             if key in DEFAULT_SETTINGS:
                 try:
@@ -398,9 +610,10 @@ class Engine:
         self.plan = self._build()
         if run := data.get("run"):
             self._restore(run)
+            self._save()
 
     def _restore(self, run: dict[str, Any]) -> None:
-        """Resume after a restart, skipping silently past steps that ended meanwhile."""
+        """Resume after a restart. Anything that should have happened meanwhile is announced."""
         status = run.get("status")
         if status == DONE:
             self.status = DONE
@@ -409,35 +622,58 @@ class Engine:
         index = run.get("step_index")
         if status not in RUNNING or not isinstance(index, int) or not 0 <= index < len(steps):
             return
+        now = self.clock()
         self.started_at = run.get("started_at")
         self.step_index = index
-        self.waiting_for_probe = bool(run.get("waiting_for_probe"))
-        self.probe_armed = bool(run.get("probe_armed"))
+        self.probe_low_c = run.get("probe_low_c")
+        self.probe_lost_at = now  # no reading yet
+        self.skipped_ends = {int(k): v for k, v in (run.get("skipped_ends") or {}).items()}
+        waiting = bool(run.get("waiting_for_probe"))
         if status == PAUSED:
             self.status = PAUSED
+            self.waiting_for_probe = waiting and self.probe_entity is not None
             self.paused_from = run.get("paused_from") or COOKING
             self.paused_remaining = run.get("paused_remaining")
             return
-        if self.waiting_for_probe:
+        if waiting:
             self.status = status
+            if self.probe_entity:
+                self._wait_for_probe()
+            else:
+                self.step_ends_at = now  # the probe was removed: the time is already up, so move on
             return
         ends = run.get("step_ends_at")
         if not isinstance(ends, (int, float)):
             self._reset()
             return
-        now = self.clock()
         while ends <= now:
+            recent = now - ends <= RESTART_GRACE_S
+            if recent and self.probe_entity and steps[index].probe_target_c is not None:
+                # The clock ran out while we were away, but the probe has the last word.
+                self.step_index = index
+                self.status = COOKING
+                self._wait_for_probe(remind_in=5)
+                return
             index += 1
             if index >= len(steps):
                 self._reset()
                 self.status = DONE
+                if recent:
+                    self._emit(EVENT_FINISHED, "The rest is over. Time to eat! Slice across the grain and enjoy.")
                 return
             ends += steps[index].duration
-        if index != self.step_index:
-            _LOGGER.info("Resumed after a restart at step %s", steps[index].title)
+        missed = index != self.step_index
+        step = steps[index]
         self.step_index = index
-        self.status = RESTING if steps[index].phase == PHASE_REST else COOKING
+        self.status = RESTING if step.phase == PHASE_REST else COOKING
         self.step_ends_at = ends
+        if missed:
+            _LOGGER.info("Resumed after a restart at step %s", step.title)
+            self._emit(
+                EVENT_STEP,
+                f"Steak Timer restarted and missed a change. Now: {step.title}, "
+                f"{fmt_human(max(1, ends - now))} left. {step.instruction}",
+            )
 
     # ------------------------------------------------------------------ #
     # For the web page
@@ -446,11 +682,7 @@ class Engine:
         with self._lock:
             now = self.clock()
             plan = self.plan
-            step = self.current_step
-            # What the probe is heading for right now: this step's target, or (pan/BBQ) the off-the-heat temperature.
-            target_c = None
-            if step is not None and step.phase != PHASE_REST:
-                target_c = step.probe_target_c if step.probe_target_c is not None else plan.probe_done_c
+            target_c = self._step_probe_target()
             attrs = plan.as_attributes()
             attrs.pop("markdown", None)
             steps = attrs.pop("steps")
@@ -470,7 +702,7 @@ class Engine:
                 "probe": {
                     "entity": self.probe_entity,
                     "celsius": self.probe_c,
-                    "armed": self.probe_armed,
+                    "problem": self._probe_problem(),
                     "text": self.temp(self.probe_c),
                     "target_c": target_c,
                     "target_text": self.temp(target_c),
