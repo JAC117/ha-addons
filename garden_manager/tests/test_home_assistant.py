@@ -7,6 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app import main
 from app.database import Database, utc_iso
 from app.ha_client import HAError, HomeAssistantClient, on_periods, rain_skip_active
 from app.main import create_app
@@ -218,9 +219,15 @@ def core():
 
 
 @pytest.fixture
-def live(core, make_client):
+def live(core, make_client, monkeypatch):
+    """The app on a real client. Its background jobs are off, as their first sync would race with the test's own."""
+    async def idle(*_):
+        return None
+
+    monkeypatch.setattr(main, "repeat", idle)
     ha = HomeAssistantClient("secret-token", transport=httpx.MockTransport(core))
     with make_client(ha=ha) as client:
+        client.portal.call(client.app.state.garden.refresh_config)
         yield client
 
 
