@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.2
+
+- You can plant a crop in a spot that is too small for it. When you select an empty spot, such crops are now listed under **Not enough room**, with the distance they need. Before, they were left out, and you had to choose the crop first.
+- Dropdown lists now follow the theme of the page. Before, Android drew its own: dark on a light page, and with broken lines on large screens.
+- On wide screens, the list of crops to plant has several columns, so you see more of it at once.
+- The lists of devices and sensors are no longer squeezed into small windows.
+- On a touch screen, planting in exactly the same spot as another plant now tells you that it is taken. Before, nothing happened.
+
 ## 1.1.1
 
 - Pages no longer slide sideways. On tablets and in narrow windows the tabs at the top were wider than the screen, and on phones a long device name could do the same.

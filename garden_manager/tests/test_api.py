@@ -108,6 +108,13 @@ def test_bed_rules(client, bed):
     assert client.get("/api/beds").json()[0]["length_cm"] == 120
 
 
+def test_spacing_is_advice_and_never_refuses_a_plant(client, bed):
+    assert plant(client, bed, "tomato", spots=((50, 60),)).status_code == 201
+    assert plant(client, bed, "pumpkin", spots=((50, 70), (40, 60))).status_code == 201, "right beside it"
+    pot = client.post("/api/beds", json={"name": "Pot", "width_cm": 30, "length_cm": 30}).json()
+    assert plant(client, pot, "pumpkin", spots=((10, 10), (20, 20))).status_code == 201, "wider than the bed itself"
+
+
 def test_planting_rules_and_harvest_window(client, bed):
     planted = (TODAY - timedelta(days=10)).isoformat()
     seedling = plant(client, bed, planted_on=planted).json()[0]

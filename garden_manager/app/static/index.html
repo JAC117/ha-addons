@@ -112,11 +112,34 @@ input:not([type=checkbox], [type=radio]), select, textarea {
 textarea { min-height: 76px; resize: vertical; display: block; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: -1px; }
 input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; accent-color: var(--leaf); flex: none; }
+/* The page draws its own lists. Those of Android don't follow the theme, and look broken on large screens. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: inline-flex; align-items: center; gap: 4px; line-height: 1.4; cursor: pointer; }
+  select::picker-icon { content: ''; flex: none; width: 20px; height: 20px; margin-left: auto; background: var(--ink2); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  select:open::picker-icon { rotate: 180deg; }
+  ::picker(select) {
+    margin-block: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink);
+    font-size: 15px; box-shadow: 0 8px 24px rgb(0 0 0 / .2); overscroll-behavior: contain;
+  }
+  option { min-height: 36px; padding: 6px 12px; border-radius: 8px; overflow-wrap: anywhere; cursor: pointer; }
+  option:hover { background: var(--hover); }
+  option:checked { background: var(--leaf-soft); color: var(--leaf); font-weight: 500; }
+  option:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
+  option::checkmark { display: none; }
+  optgroup option { padding: 6px 12px; }
+  optgroup legend { padding: 10px 12px 4px; font-size: 13px; font-weight: 500; color: var(--ink2); }
+  .in-columns optgroup { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } .in-columns legend { grid-column: 1 / -1; }
+  @media (pointer: coarse) { option { min-height: 44px; } }
+}
 .field { display: block; }
 .field > span, .fieldset > legend { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; padding: 0; }
 .field > small { display: block; margin-top: 4px; color: var(--ink2); }
 .fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; align-items: start; }
+.row.roomy { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.dose { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 4px; } .dose > span { flex: 1 1 190px; display: flex; align-items: center; gap: 8px; }
+.dose input { flex: 1 1 0; } .dose select { flex: 1.3 1 0; }
 .check { display: flex; gap: 10px; align-items: flex-start; }
 .check input { margin-top: 2px; }
 .seg { display: inline-flex; flex-wrap: wrap; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: 99px; padding: 3px; gap: 2px; background: var(--card); }
@@ -228,6 +251,7 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
 .fits li { display: flex; align-items: center; gap: 10px; margin: 0 -8px; padding: 8px; border-radius: 8px; } .fits li:hover { background: var(--hover); }
 .fits li > span:nth-child(2) { flex: 1; min-width: 0; } .fits small { display: block; }
 .fits .name { padding: 0; border: 0; background: none; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; } .fits .name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tight { margin-top: 12px; } .tight summary { padding: 6px 0; font-size: 14px; font-weight: 500; color: var(--ink2); cursor: pointer; }
 .earlier { list-style: none; margin: 8px 0 0; padding: 0; }
 .earlier li { display: flex; align-items: center; } .earlier .icon-btn { width: 30px; height: 30px; opacity: .55; } .earlier .icon-btn:is(:hover, :focus-visible) { opacity: 1; }
 .earlier .line {
@@ -284,7 +308,7 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
 
 /* Planner */
 .filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 14px; }
-.filters input[type=search] { width: 230px; } .filters select { width: auto; max-width: 100%; }
+.filters input[type=search] { width: 230px; } .filters select { width: auto; min-width: 190px; max-width: 100%; }
 .key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-left: auto; font-size: 13px; color: var(--ink2); }
 .key span { display: inline-flex; align-items: center; gap: 7px; }
 .key i { width: 18px; height: 7px; border-radius: 2px; }
@@ -343,6 +367,14 @@ dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%;
 .options li > span + span { flex: none; max-width: 45%; text-align: right; }
 .options li[aria-selected=true], .options li:hover { background: var(--leaf-soft); }
 .options code { font-family: inherit; font-size: 12.5px; color: var(--ink2); display: block; overflow-wrap: anywhere; }
+/* A small dialog has no room for the list, so it goes over the edge, above or below the field. */
+@supports (position-area: bottom) and (anchor-scope: --combo) {
+  .combo { anchor-scope: --combo; } .combo input { anchor-name: --combo; }
+  .options {
+    position: fixed; inset: auto; width: anchor-size(width); max-height: min(330px, 100% - 8px); margin: 4px 0; border-radius: 12px;
+    position-anchor: --combo; position-area: bottom span-right; position-try: most-height top span-right;
+  }
+}
 #toasts { position: fixed; inset: auto auto 24px 50%; transform: translateX(-50%); z-index: 20; display: grid; gap: 8px; width: min(460px, calc(100vw - 24px)); margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
 .toast { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 18px; border-radius: 10px; background: #2b2b2b; color: #fff; font-size: 14px; }
 .toast.bad { background: #7d1a14; }
@@ -386,8 +418,7 @@ dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%;
   .entry { grid-template-columns: 32px minmax(0, 1fr) auto; }
   .entry .when { grid-column: 2; grid-row: 2; } .entry .icon-btn { grid-column: 3; grid-row: 1; }
   .filters input[type=search] { width: 100%; }
-  .log-head h2 { flex-basis: 100%; }
-  .log-head select { flex: 1 1 110px; min-width: 0; }
+  .log-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .log-head .btn { grid-area: 1 / 2; justify-self: end; } .log-head select { width: 100%; min-width: 0; }
   #toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .month-pick { grid-template-columns: repeat(auto-fill, minmax(45px, 1fr)); }
 }
@@ -466,6 +497,7 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const round = (n, digits = 1) => Number(n.toFixed(digits)).toLocaleString('en-AU');
 const yes = on => on ? 'true' : 'false';  // for ARIA states, as html`` drops booleans
 const attr = (on, name) => on ? new Raw(` ${name}`) : '';
+const optionGroup = (label, items) => html`<optgroup label="${label}"><legend>${label}</legend>${items}</optgroup>`;
 const options = (list, chosen) => list.map(item => {
   const [value, label] = Array.isArray(item) ? item : [item, item];
   return html`<option value="${value}"${attr(String(value) === String(chosen ?? ''), 'selected')}>${label}</option>`;
@@ -747,7 +779,7 @@ async function wireCombos(root, domains, likely = {}) {
     const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); own.at = -1; };
     const settle = () => { own.typed = false; input.value = describe(); };
     const choose = entity => { hidden.value = entity?.entity_id ?? ''; settle(); clear.hidden = !entity; close(); };
-    const reveal = () => [list, input].forEach(e => e.scrollIntoView({ block: 'nearest' }));
+    const reveal = () => [list, box.parentElement].forEach(e => e.scrollIntoView({ block: 'nearest' }));  // with its label
     const show = () => {
       const words = own.typed ? input.value.toLowerCase().split(/\s+/).filter(Boolean) : [];
       const all = (own.entities ?? []).filter(e => words.every(w => `${e.name} ${e.entity_id}`.toLowerCase().includes(w)));
@@ -859,15 +891,17 @@ function fitting(spot, plants, bed) {
   const found = [];
   for (const crop of S.crops.filter(inSeason)) {
     const plant = { ...spot, id: 0, crop_id: crop.id }, near = neighbours(plant, plants), [before] = grewHere(plant, today());
-    if (near.some(n => n.close)) continue;
+    const [tight] = near.filter(n => n.close).sort((a, b) => a.distance / a.reach - b.distance / b.reach);
     const names = kind => [...new Set(near.filter(n => n.kind === kind).map(n => n.plant.crop_name))].join(', ');
-    found.push({ crop, good: names('good'), against: [
+    found.push({ crop, tight: Boolean(tight), good: names('good'), against: [
+      tight && `${unit.short(tight.distance)} from ${tight.plant.crop_name}, needs ${unit.short(tight.reach)}`,
       names('bad') && `Keep away from ${names('bad')}`,
       before && `${before.crop_name} grew here until ${fmtDay(before.ended_on)}`,
       crop.sun === 'Full Sun' ? bed.sun !== 'Full Sun' && 'Prefers full sun' : bed.sun === 'Full Shade' && 'Needs some sun',
     ].filter(Boolean) });
   }
-  return found.sort((a, b) => a.against.length - b.against.length || Boolean(b.good) - Boolean(a.good) || b.crop.spacing_cm - a.crop.spacing_cm);
+  const size = (a, b) => a.tight ? a.crop.spacing_cm - b.crop.spacing_cm : b.crop.spacing_cm - a.crop.spacing_cm;  // what nearly fits, or fills the spot best
+  return found.sort((a, b) => a.tight - b.tight || a.against.length - b.against.length || Boolean(b.good) - Boolean(a.good) || size(a, b));
 }
 /** The widest crop that has room in a spot. */
 const roomAt = (spot, plants) => Math.min(...plants.map(p => 2 * (Math.hypot(p.x_cm - spot.x_cm, p.y_cm - spot.y_cm) / .9 - S.crop.get(p.crop_id).spacing_cm / 2)));
@@ -1098,7 +1132,8 @@ const Plan = {
   },
 
   fits() {
-    const { spot } = this, all = fitting(spot, this.plants, this.bed), list = this.allFits ? all : all.slice(0, 8), room = roomAt(spot, this.plants);
+    const { spot } = this, found = fitting(spot, this.plants, this.bed), all = found.filter(f => !f.tight), tight = found.filter(f => f.tight);
+    const list = this.allFits ? all : all.slice(0, 8), room = roomAt(spot, this.plants);
     const row = ({ crop, good, against }) => {
       const seed = bestStart(crop) === 'seed';
       return html`<li data-fit="${crop.id}">${familyDot(crop.family)}<span><button type="button" class="name" data-act="crop" data-id="${crop.id}">${crop.name}</button>
@@ -1109,8 +1144,11 @@ const Plan = {
     const good = list.filter(f => !f.against.length), rest = list.filter(f => f.against.length);
     return html`<div class="pane"><div class="split"><h2>What fits here</h2><button class="icon-btn" data-act="close-fits" aria-label="Close suggestions">${icon('close')}</button></div>
       <p class="muted small">${unit.short(spot.x_cm)} across, ${unit.short(spot.y_cm)} down. ${room > 150 ? 'Plenty of room.' : room >= Math.min(...S.crops.map(c => c.spacing_cm)) ? `Room for crops up to ${unit.short(Math.floor(room))} wide.` : 'No room left.'}</p>
-      ${all.length ? html`${group('', good)}${group('With a catch', rest)}` : html`<p style="margin-top:10px">Nothing that suits ${MONTHS[month() - 1]} fits here. Try another spot, or choose any crop from the list.</p>`}
-      ${list.length < all.length && html`<button type="button" class="btn quiet" data-act="all-fits">Show all ${all.length}</button>`}</div>`;
+      ${group('', good)}${group('With a catch', rest)}
+      ${list.length < all.length && html`<button type="button" class="btn quiet" data-act="all-fits">Show all ${all.length}</button>`}
+      ${!found.length && html`<p style="margin-top:10px">Nothing suits ${MONTHS[month() - 1]}. You can still choose any crop from the list.</p>`}
+      ${tight.length > 0 && html`<details class="tight"${attr(!all.length, 'open')}><summary>Not enough room (${tight.length})</summary>
+        <p class="muted small">You can plant these all the same, but they will be crowded.</p>${group('', tight)}</details>`}</div>`;
   },
 
   inspector() {
@@ -1259,6 +1297,7 @@ const Plan = {
         const spots = this.spots();
         this.row = null;
         this.hover = null;
+        if (!spots.length) toast('Something is already planted there.', { bad: true });
         attempt(() => this.place(spots));
       } else if (this.drag) {
         const { plant, to, moved } = this.drag;
@@ -1546,8 +1585,8 @@ const bedPage = {
       <div class="mapper">
         <section class="card palette" aria-label="Crops">
           <div class="pane" style="padding-bottom:4px"><input type="search" id="palette-search" data-input="palette" placeholder="Find a crop" aria-label="Find a crop" value="${Plan.search}"></div>
-          <div class="pane palette-pick">${field('Crop to plant', html`<select id="palette-pick" data-change="palette-pick">${options([['', 'Choose a crop']])}
-            <optgroup label="Good to plant now">${options(now.map(c => [c.id, c.name]), Plan.tool)}</optgroup><optgroup label="Out of season">${options(later.map(c => [c.id, c.name]), Plan.tool)}</optgroup></select>`)}</div>
+          <div class="pane palette-pick">${field('Crop to plant', html`<select id="palette-pick" class="in-columns" data-change="palette-pick">${options([['', 'Choose a crop']])}
+            ${optionGroup('Good to plant now', options(now.map(c => [c.id, c.name]), Plan.tool))}${optionGroup('Out of season', options(later.map(c => [c.id, c.name]), Plan.tool))}</select>`)}</div>
           <div id="plant-as">${Plan.plantAs()}</div>
           <div id="palette-list" class="palette-list" style="padding-bottom:8px">${Plan.palette()}</div></section>
         <section class="card stage" aria-label="Bed plan" style="max-height:none"><div class="plan-bar"><p id="plan-says" aria-live="polite"></p>${compass(bed)}</div><div id="plan" tabindex="0" role="group" aria-label="Plan. Use the arrow keys to choose a spot, then press Enter."></div></section>
@@ -1673,7 +1712,7 @@ const harvests = {
     const byBed = addUp(shown, r => [r.bed_id ?? r.bed_label, r.bed_label]).sort(heaviest), bed = id => S.beds.find(b => b.id === id);
     return html`<div class="head"><div><h1>Harvest</h1><p>${total.grams || total.pieces ? html`<b>${picked(total).join(' and ')}</b> in ${plural(total.times, 'harvest')}` : plural(total.times, 'harvest')}.</p></div>
         <div class="actions">${log}</div></div>
-      <div class="filters"><select id="period" data-change="period" aria-label="Period"><option value="">All time</option><optgroup label="Seasons">${choice(seasons)}</optgroup><optgroup label="Years">${choice(years)}</optgroup></select></div>
+      <div class="filters"><select id="period" data-change="period" aria-label="Period"><option value="">All time</option>${optionGroup('Seasons', choice(seasons))}${optionGroup('Years', choice(years))}</select></div>
       <div class="halves">${harvestBars('By crop', crops)}<div class="stack" style="gap:16px">
         ${harvestBars('By bed', byBed, sum => bed(sum.id) ? sum.grams > 0 && unit.yield(sum.grams, bed(sum.id)) : 'bed deleted')}
         ${bySeason.length > 1 && harvestBars('By season', bySeason)}</div></div>`;
@@ -1888,12 +1927,12 @@ function feedDialog(id) {
     body: html`${!feed && html`<div class="chips">${PRODUCTS.map((p, i) => html`<button type="button" class="chip" data-product="${i}">${p[0]}, every ${p[2]} days</button>`)}</div>`}
       <div class="row">${field('Product', html`<input name="product" required maxlength="80" value="${f.product}" autofocus>`)}
         ${field('Type', html`<select name="feed_type">${options([['liquid', 'Liquid'], ['granular', 'Granular'], ['foliar', 'Foliar spray']], f.feed_type)}</select>`)}</div>
-      <fieldset class="fieldset"><legend>Dose rate</legend><div class="row" style="grid-template-columns:repeat(auto-fit,minmax(88px,1fr))">
-        <input name="dose_amount" type="number" min="0.01" step="any" inputmode="decimal" aria-label="Dose amount" value="${f.dose_amount}"><select name="dose_unit" aria-label="Dose unit">${options(['mL', 'g'], f.dose_unit)}</select>
-        <input name="dose_per" type="number" min="0.01" step="any" inputmode="decimal" aria-label="Per how much" value="${f.dose_per}"><select name="dose_per_unit" aria-label="Per unit">${options([['L', 'per litres'], ['m2', 'per m²'], ['plant', 'per plants']], f.dose_per_unit)}</select></div>
+      <fieldset class="fieldset"><legend>Dose rate</legend><div class="dose">
+        <span><input name="dose_amount" type="number" min="0.01" step="any" inputmode="decimal" aria-label="Dose amount" value="${f.dose_amount}"><select name="dose_unit" aria-label="Dose unit">${options(['mL', 'g'], f.dose_unit)}</select></span>
+        <span>per <input name="dose_per" type="number" min="0.01" step="any" inputmode="decimal" aria-label="Per how much" value="${f.dose_per}"><select name="dose_per_unit" aria-label="Per unit">${options([['L', 'litres'], ['m2', 'm²'], ['plant', 'plants']], f.dose_per_unit)}</select></span></div>
         <small class="muted">Copy this from the label, for example 10 mL per 9 litres.</small></fieldset>
       <div class="row">${field('Bed', html`<select name="bed_id">${bedOptions(f.bed_id, 'Any bed')}</select>`)}
-        ${field('Crop', html`<select name="crop_id">${options([['', 'Everything in the bed'], ...S.crops.map(c => [c.id, c.name])], f.crop_id)}</select>`)}</div>
+        ${field('Crop', html`<select name="crop_id">${options([['', 'All crops'], ...S.crops.map(c => [c.id, c.name])], f.crop_id)}</select>`)}</div>
       <div class="row">${field('Repeat every, days', html`<input name="interval_days" type="number" min="1" max="730" required value="${f.interval_days}">`)}
         ${field('Next due', html`<input name="next_due" type="date" min="2000-01-01" max="2099-12-31" required value="${f.next_due}">`)}</div>
       ${field('Notes', html`<textarea name="notes" maxlength="2000">${f.notes}</textarea>`)}`,
@@ -2010,7 +2049,7 @@ const pastDialog = () => {
   return openDialog({
     title: 'Add an earlier crop', submit: 'Add crop',
     body: html`<p class="muted">Garden Manager uses it to warn you when the same plant family would return to a spot too soon.</p>
-      <div class="row">${field('Crop', html`<select name="crop_id" required autofocus>${options([['', 'Choose a crop'], ...S.crops.map(c => [c.id, c.name])])}</select>`)}
+      <div class="row roomy">${field('Crop', html`<select name="crop_id" required autofocus>${options([['', 'Choose a crop'], ...S.crops.map(c => [c.id, c.name])])}</select>`)}
         ${field('Finished around', html`<input name="ended_on" type="date" min="2000-01-01" max="${today()}" required>`)}</div>
       ${field(`Where in ${bed.name}`, html`<select name="area">${options([['all', 'The whole bed'], ['left', 'Left half'], ['right', 'Right half'], ['top', 'Top half'], ['bottom', 'Bottom half']])}</select>`)}`,
     async onSubmit(v) {
@@ -2064,7 +2103,7 @@ function cropEditDialog(crop) {
   const number = (name, value, min, step = 1) => html`<input name="${name}" type="number" min="${min}" step="${step}" required value="${value}">`;
   return openDialog({
     title: crop ? `Edit ${crop.name}` : 'Add a crop', submit: crop ? 'Save crop' : 'Add crop', wide: true,
-    body: html`<div class="row" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">${field('Name', html`<input name="name" required maxlength="60" value="${c.name}" autofocus>`)}
+    body: html`<div class="row roomy">${field('Name', html`<input name="name" required maxlength="60" value="${c.name}" autofocus>`)}
         ${field('Plant family', html`<select name="family" required>${options([['', 'Choose a family'], ...familyList([...Object.keys(FAMILIES), ...S.crops.map(o => o.family)]), ['*', 'Another family']], c.family)}</select>`)}</div>
       <div id="other-family" hidden>${field('Name of the family', html`<input name="other_family" maxlength="60" placeholder="Malvaceae">`, 'Crops with the same family name are treated as related.')}</div>
       <div class="row">${field(`Spacing, ${unit.shortName()}`, number('spacing', unit.fromCm(c.spacing_cm), 1, 'any'))}${field('Sun', html`<select name="sun">${options(['Full Sun', 'Part Shade'], c.sun)}</select>`)}
