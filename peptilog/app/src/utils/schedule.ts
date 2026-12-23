@@ -219,6 +219,12 @@ export interface ChecklistItem extends ScheduledSlot {
   deferredAway: boolean;
   /** True when the protocol has since been deleted, keeping today's completed dose visible. */
   protocolDeleted?: boolean;
+  /**
+   * A dose taken on this day that doesn't fill one of its scheduled slots: an extra dose, a
+   * second dose of a once-daily protocol, or a dose on a rest day or for a paused protocol.
+   * Always `logged`; not part of the day's schedule, so not counted as due or completed.
+   */
+  additionalDose?: boolean;
 }
 
 function buildDeletedProtocolStub(log: DoseLog): Protocol {
@@ -351,6 +357,38 @@ export function getDailyChecklist(
   }
 
   carried.sort((a, b) => a.scheduledDateKey.localeCompare(b.scheduledDateKey));
+
+  // Doses taken on this day that no row above shows: extra doses and any other dose that
+  // doesn't fill a scheduled slot. They are listed as logged, after the day's schedule.
+  const shownLogIds = new Set(
+    [...carried, ...own].map((item) => item.logged?.id).filter((id): id is string => Boolean(id))
+  );
+  const protocolById = new Map(protocols.map((p) => [p.id, p]));
+  const additional = logs
+    .filter((log) => {
+      if (shownLogIds.has(log.id)) return false;
+      const taken = new Date(log.timestamp);
+      return !Number.isNaN(taken.getTime()) && toLocalDateKey(taken) === dateKey;
+    })
+    .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  additional.forEach((log, idx) => {
+    const protocol = protocolById.get(log.protocolId);
+    const deleted = !protocol || Boolean(protocol.deletedAt);
+    const scheduledDateKey = log.unscheduled ? dateKey : getLogScheduleDateKey(log);
+    own.push({
+      protocol: deleted ? buildDeletedProtocolStub(log) : protocol,
+      // Negative so it never collides with a real slot index in keys
+      slotIndex: -1 - idx,
+      slotLabel: log.unscheduled ? 'Extra dose' : 'Logged dose',
+      scheduledDateKey,
+      logged: log,
+      status: 'logged',
+      carriedOver: scheduledDateKey < dateKey,
+      deferredAway: false,
+      additionalDose: true,
+      ...(deleted ? { protocolDeleted: true } : {}),
+    });
+  });
 
   return [...carried, ...own];
 }

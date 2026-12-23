@@ -135,8 +135,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     [visibleProtocols, logs, doseAdjustments, todayKey]
   );
 
-  // Doses still expected today: logged, pending, or deferred to later today
-  const dueToday = checklist.filter((item) => item.status === 'logged' || isChecklistItemDue(item));
+  // Doses still expected today (logged, pending, or deferred to later today). Additional doses
+  // (extras, or doses beyond the schedule) are listed but aren't part of the day's schedule.
+  const dueToday = checklist.filter(
+    (item) => !item.additionalDose && (item.status === 'logged' || isChecklistItemDue(item))
+  );
+  const additionalToday = checklist.filter((item) => item.additionalDose).length;
   const completedToday = dueToday.filter((item) => item.status === 'logged').length;
   const remainingToday = dueToday.length - completedToday;
   const skippedToday = checklist.filter((item) => item.status === 'skipped').length;
@@ -144,6 +148,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const todaySummaryExtras = [
     skippedToday > 0 ? `${skippedToday} skipped` : null,
     deferredAwayToday > 0 ? `${deferredAwayToday} deferred` : null,
+    additionalToday > 0 ? `${additionalToday} additional` : null,
   ].filter(Boolean);
 
   const { streakDays, adherence30d } = useMemo(
@@ -601,9 +606,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-md text-[11px] font-medium ${
-                            item.carriedOver
-                              ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                            item.additionalDose
+                              ? 'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300'
+                              : item.carriedOver
+                                ? 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                           }`}
                         >
                           {slotLabel}

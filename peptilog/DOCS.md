@@ -4,13 +4,13 @@ A privacy-first web application for tracking peptide protocols, calculating reco
 
 ## Installation
 
-1. In Home Assistant, go to **Settings → Add-ons → Add-on Store**.
+1. In Home Assistant, go to **Settings › Apps › App store** (called **Add-ons › Add-on Store** before Home Assistant 2026.2).
 2. Click the three-dot menu (**⋮**) in the top right and select **Repositories**.
 3. Add this repository URL:
    ```text
    https://github.com/JAC117/ha-addons
    ```
-4. Refresh the Add-on Store, select **PepiLog**, and click **Install**.
+4. Refresh the store, select **PepiLog**, and click **Install**.
 5. Start the add-on and enable **Show in sidebar** to open PepiLog directly via Home Assistant Ingress.
 
 ## Moving from the old PepiLog repository

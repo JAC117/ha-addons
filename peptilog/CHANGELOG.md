@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.2
+
+- **Additional doses now show in Today's Doses.** Doses taken today that don't fill a scheduled dose (extras from **Add extra dose**, a second dose logged from a protocol card, or a dose on a rest day or for a paused protocol) are listed as logged, labelled **Extra dose** or **Logged dose**, after the day's schedule. Previously they only appeared in History. They don't count toward the "completed" total, which stays about the schedule; the Today's Doses card notes how many additional doses were taken.
+
 ## 2.5.1
 
 - **Backfilled doses are recorded against the right vial.** A dose logged for an earlier day is tagged with the vial that was open on that day and no longer deducts from the current vial or counts toward its usage. Recording a new vial as mixed on an earlier day moves doses logged after that day onto the new vial and deducts them from it (doses on the mixing day itself stay with the previous vial).
