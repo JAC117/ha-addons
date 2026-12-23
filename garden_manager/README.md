@@ -3,7 +3,7 @@
 A Home Assistant app (formerly called an add-on) for planning and running a vegetable garden. It opens in the Home Assistant sidebar and stores everything on your own machine.
 
 - **Dashboard:** feeds that are due, zones that are watering, dry beds, hot days ahead, crops nearly ready to pick, what to plant this month, and one activity log.
-- **Beds:** a to-scale plan of each bed on a 10 cm grid. Click to place a plant or drag to plant a row. Good and poor neighbours are marked as you go, and so is planting the same family in the same spot too soon. Click an empty spot to see which crops fit there.
+- **Beds:** a to-scale plan of each bed on a 10 cm grid. Click to place a plant or drag to plant a row. Good and poor neighbours are marked as you go, and so is planting the same family in the same spot too soon. Click an empty spot to see which crops fit there. You can plant one that needs more room too.
 - **Watering:** link beds to `switch`, `valve` or `script` entities, water for a set time, log hand watering, show when a rain sensor says to skip, and see which beds are dry from soil moisture sensors.
 - **Feeding:** repeating schedules with dose rates and a dilution calculator.
 - **Harvest:** what you've picked, added up for each crop, bed and season.
@@ -46,6 +46,10 @@ To keep your garden, stay with the copied version for now and update it like thi
    - SSH: in `/addons`. If there is no such folder, look for `/local_apps`.
 3. In the app store, choose **Check for updates** from the menu. Then open **Garden Manager** under **Local apps** and select **Update**.
 
+### If dropdown lists look odd on Android
+
+Update **Android System WebView** in the Play Store. Garden Manager draws its own lists from version 135 on, which is from April 2025. With older versions, Android draws them.
+
 ## Options
 
 Set these in the app's **Configuration** tab, then restart it.
@@ -84,7 +88,8 @@ Select **Reminders** on the dashboard to set them up. Both are off to begin with
 
 - Plants that grew in a bed for two weeks or more are listed on its page once you remove them. Add what grew there earlier with **Add an earlier crop**.
 - When you choose a crop, the places where the same family grew recently are shaded, and planting there gives a warning. It never stops you. The usual advice is to wait three years or more. You can change that on the bed page.
-- Suggestions for an empty spot include only crops to sow or plant this month that have enough room. Good neighbours come first. Crops with a poor neighbour, too little sun or the same family before them come last, with the reason.
+- Suggestions for an empty spot are crops to sow or plant this month. Good neighbours come first. Crops with a poor neighbour, too little sun or the same family before them come next, with the reason.
+- Crops that need more room than there is are listed under **Not enough room**. You can plant them all the same. Only the exact spot of another plant is taken.
 
 ## Data and access
 
