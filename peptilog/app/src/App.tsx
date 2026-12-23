@@ -36,13 +36,20 @@ import {
   findVialForDose,
 } from './utils/reconstitution';
 import { doseAdjustmentId, formatScheduleLabel, toLocalDateKey } from './utils/schedule';
-import { mergeUsersThreeWay } from './utils/syncMerge';
-import { decideRemoteReconcile } from './utils/syncReconcile';
+import { applyFormEdits, applyProtocolEdits } from './utils/formEdits';
+import { removeSampleData } from './utils/sampleData';
+import { mergeUsersThreeWay, withoutLostWrites } from './utils/syncMerge';
+import {
+  decideRemoteReconcile,
+  type RemoteReconcileAction,
+  type RemoteSnapshot,
+} from './utils/syncReconcile';
 import {
   checkAddonHealth,
   fetchRemoteUsers,
   loadAppState,
   loadSyncBase,
+  parseUsersJson,
   saveAppState,
   saveSyncBase,
   type RemoteStateMeta,
@@ -81,16 +88,6 @@ function scheduledDateKeyField(
   return scheduledDateKey === toLocalDateKey(new Date(timestamp)) ? {} : { scheduledDateKey };
 }
 
-function parseSyncedUsers(json: string): UserProfile[] {
-  if (!json) return [];
-  try {
-    const parsed: unknown = JSON.parse(json);
-    return Array.isArray(parsed) ? (parsed as UserProfile[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 type TabId = 'dashboard' | 'calculator' | 'sites' | 'inventory' | 'history';
 
 const NAV_ITEMS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -111,6 +108,7 @@ export function App() {
   const healthCheckedRef = useRef(false);
   const activeHydrateRef = useRef<{ cancelled: boolean } | null>(null);
   const remoteRevisionRef = useRef(0);
+  const remoteMetaRef = useRef<RemoteStateMeta>({});
   const lastSyncedUsersJsonRef = useRef('');
   const syncInFlightRef = useRef(false);
   const syncPendingRef = useRef(false);
@@ -188,7 +186,8 @@ export function App() {
       lastSyncedUsersJsonRef.current = usersJson;
       // Remember which data store this was, so a different add-on install is never mistaken
       // for this one restored to an older copy
-      const storeId = meta.storeId ?? loadSyncBase()?.storeId;
+      const storeId = meta.storeId ?? remoteMetaRef.current.storeId ?? loadSyncBase()?.storeId;
+      remoteMetaRef.current = { ...meta, storeId };
       saveSyncBase({
         revision,
         usersJson,
@@ -243,6 +242,29 @@ export function App() {
     [markSynced]
   );
 
+  /** Builds this device's next save on a newer server copy, as decideRemoteReconcile advised. */
+  const rebaseOntoRemote = React.useCallback(
+    (
+      action: Exclude<RemoteReconcileAction, 'adopt'>,
+      baseUsersJson: string,
+      { users, revision, meta }: RemoteSnapshot
+    ) => {
+      if (action === 'push') {
+        // This device's copy replaces the server's
+        markSynced(revision, JSON.stringify(users), meta);
+        return;
+      }
+      const base = parseUsersJson(baseUsersJson);
+      mergeOntoRemote(
+        action === 'recover' ? withoutLostWrites(base, users) : base,
+        users,
+        revision,
+        meta
+      );
+    },
+    [markSynced, mergeOntoRemote]
+  );
+
   const flushRemoteSave = React.useCallback(async () => {
     if (!remoteEnabledRef.current) return;
     if (syncInFlightRef.current) {
@@ -263,7 +285,11 @@ export function App() {
         }
 
         syncPendingRef.current = false;
-        const result = await saveRemoteUsers(snapshotUsers, remoteRevisionRef.current);
+        const result = await saveRemoteUsers(
+          snapshotUsers,
+          remoteRevisionRef.current,
+          remoteMetaRef.current.updatedAt
+        );
 
         if (result.status === 'ok') {
           markSynced(result.revision, snapshotJson, result.meta);
@@ -272,15 +298,24 @@ export function App() {
             break;
           }
         } else if (result.status === 'conflict') {
-          // Another device saved first: re-apply this device's changes on top of the
-          // newer server copy instead of discarding them, then save the merged result.
+          // Another device saved first (or the server went back to an older copy): re-apply this
+          // device's changes on top of the server's copy instead of discarding them, then save.
           conflictRetries += 1;
-          mergeOntoRemote(
-            parseSyncedUsers(lastSyncedUsersJsonRef.current),
-            result.users,
-            result.revision,
-            result.meta
-          );
+          const usersJson = lastSyncedUsersJsonRef.current;
+          const action = usersJson
+            ? decideRemoteReconcile({
+                base: {
+                  revision: remoteRevisionRef.current,
+                  usersJson,
+                  storeId: remoteMetaRef.current.storeId,
+                  serverUpdatedAt: remoteMetaRef.current.updatedAt,
+                },
+                localUsers: usersRef.current,
+                remote: result,
+              })
+            : 'merge';
+          // There are unsent changes here by definition, so never just take the server's copy
+          rebaseOntoRemote(action === 'adopt' ? 'merge' : action, usersJson, result);
           if (conflictRetries >= MAX_CONFLICT_RETRIES) {
             setSyncFailures((n) => n + 1);
             break;
@@ -294,32 +329,22 @@ export function App() {
     } finally {
       syncInFlightRef.current = false;
     }
-  }, [markSynced, mergeOntoRemote]);
+  }, [markSynced, rebaseOntoRemote]);
 
   /** Applies decideRemoteReconcile's verdict on a server copy (see syncReconcile.ts). */
   const reconcileWithRemote = React.useCallback(
-    (remote: { users: UserProfile[]; revision: number; meta: RemoteStateMeta }) => {
+    (remote: RemoteSnapshot) => {
       const base = loadSyncBase();
       const action = decideRemoteReconcile({ base, localUsers: usersRef.current, remote });
-      const remoteJson = JSON.stringify(remote.users);
-      if (action === 'push') {
-        // Save this device's copy over the server's (built on the server's current revision)
-        markSynced(remote.revision, remoteJson, remote.meta);
-        void flushRemoteSave();
-      } else if (action === 'merge') {
-        mergeOntoRemote(
-          parseSyncedUsers(base?.usersJson ?? ''),
-          remote.users,
-          remote.revision,
-          remote.meta
-        );
-        void flushRemoteSave();
-      } else {
+      if (action === 'adopt') {
         applyRemoteUsers(remote.users, remote.revision, remote.meta);
         setSyncFailures(0);
+      } else {
+        rebaseOntoRemote(action, base?.usersJson ?? '', remote);
+        void flushRemoteSave();
       }
     },
-    [applyRemoteUsers, flushRemoteSave, markSynced, mergeOntoRemote]
+    [applyRemoteUsers, flushRemoteSave, rebaseOntoRemote]
   );
 
   /** Checks add-on availability, loads the server copy, and reconciles it with this device's state. */
@@ -417,10 +442,17 @@ export function App() {
         return;
       }
       if (remote.status === 'ok') {
-        const base = loadSyncBase();
-        const sameStore =
-          !base?.storeId || !remote.meta.storeId || base.storeId === remote.meta.storeId;
-        if (sameStore && remote.revision === remoteRevisionRef.current) return;
+        // The revision alone isn't enough: after a backup is restored, the same number can come
+        // round again for different data
+        const seen = remoteMetaRef.current;
+        const same = (a?: string, b?: string) => !a || !b || a === b;
+        if (
+          remote.revision === remoteRevisionRef.current &&
+          same(seen.storeId, remote.meta.storeId) &&
+          same(seen.updatedAt, remote.meta.updatedAt)
+        ) {
+          return;
+        }
         reconcileWithRemote(remote);
       }
     };
@@ -542,10 +574,11 @@ export function App() {
       if (input.id) {
         const existing = u.protocols.find((p) => p.id === input.id);
         if (!existing) return u;
+        // Only what was changed in the form is saved, so a dose or edit that synced from another
+        // device while it was open isn't undone
+        const opened = editingProtocol?.id === input.id ? editingProtocol : existing;
         const updatedProtocol: Protocol = {
-          ...existing,
-          ...input,
-          id: input.id,
+          ...applyProtocolEdits(opened, input, existing),
           updatedAt: nowIso,
         };
         const changes = computeProtocolChanges(existing, updatedProtocol);
@@ -1206,7 +1239,16 @@ export function App() {
         return {
           ...u,
           inventory: u.inventory.map((it) =>
-            it.id === input.id ? { ...input, id: input.id, updatedAt: nowIso } : it
+            it.id === input.id
+              ? {
+                  ...applyFormEdits<InventoryItem>(
+                    editingInventoryItem?.id === input.id ? editingInventoryItem : it,
+                    input,
+                    it
+                  ),
+                  updatedAt: nowIso,
+                }
+              : it
           ),
         };
       }
@@ -1239,6 +1281,10 @@ export function App() {
           : it
       ),
     }));
+  };
+
+  const handleClearSampleData = () => {
+    updateActiveUser(removeSampleData);
   };
 
   const handleClearActiveUserData = () => {
@@ -1376,13 +1422,13 @@ export function App() {
             <div className="flex items-center gap-2 text-teal-900 dark:text-teal-200">
               <Sparkles className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
               <span>
-                <strong>Sample Data Loaded:</strong> Viewing 2 demo protocols, cold storage vials, and 10 days of sample logs for {activeUser.name}.
+                <strong>Sample Data Loaded:</strong> Viewing 2 demo protocols, cold storage vials, and 10 days of sample logs for {activeUser.name}. Clearing keeps anything you&apos;ve added.
               </span>
             </div>
             <button
               id="btn-clear-sample-data"
               type="button"
-              onClick={handleClearActiveUserData}
+              onClick={handleClearSampleData}
               className="px-3 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold transition-colors self-start sm:self-auto shrink-0 cursor-pointer"
             >
               Clear Sample Data

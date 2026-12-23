@@ -1,4 +1,4 @@
-import type { MassUnit, SyringeSize } from '../types';
+import type { MassUnit, Protocol, SyringeSize } from '../types';
 
 export interface ReconstitutionInput {
   vialQuantity: number;
@@ -82,6 +82,27 @@ export function calculateReconstitution(input: ReconstitutionInput): Reconstitut
     totalDosesPerVial,
     exceedsSyringe,
     fillPercent,
+  };
+}
+
+/**
+ * The protocol with its draw (units and volume) worked out from its own dose, vial size and BAC
+ * water. Use it whenever those may have come from different edits, so they can't disagree.
+ */
+export function withComputedDraw(protocol: Protocol): Protocol {
+  const calc = calculateReconstitution({
+    vialQuantity: protocol.vialQuantityMg,
+    vialUnit: 'mg',
+    bacWaterMl: protocol.bacWaterMl,
+    desiredDose: protocol.doseAmount,
+    doseUnit: protocol.doseUnit,
+    syringeSize: protocol.syringeSize,
+  });
+  if (!calc.valid) return protocol;
+  return {
+    ...protocol,
+    syringeUnits: Number(calc.syringeUnits.toFixed(2)),
+    volumeMl: Number(calc.volumeToDrawMl.toFixed(4)),
   };
 }
 

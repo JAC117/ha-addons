@@ -145,6 +145,9 @@ const ReconstituteVialForm: React.FC<Omit<ReconstituteVialModalProps, 'isOpen'>>
     return '';
   });
 
+  // True once the user picks the storage vial themselves, rather than it following the protocol
+  const [sourcePicked, setSourcePicked] = useState(false);
+
   const selectedSourceItem = useMemo(
     () => availableVials.find((i) => i.id === sourceItemId),
     [availableVials, sourceItemId]
@@ -201,7 +204,16 @@ const ReconstituteVialForm: React.FC<Omit<ReconstituteVialModalProps, 'isOpen'>>
     const nextProto = nonDeletedProtocols.find((p) => p.id === nextId);
     if (nextProto) {
       if (!fromCalculator) setBacWaterMl(String(nextProto.bacWaterMl));
-      if (!selectedSourceItem) {
+      // A vial that was selected because it matched the previous protocol doesn't belong to this
+      // one: taking it would use up the wrong stock and put its lot number on this vial
+      const sourceIsForPreviousProtocol =
+        selectedSourceItem !== undefined &&
+        selectedSourceItem.id !== context?.initialInventoryItemId &&
+        (!sourcePicked ||
+          (selectedProtocol !== undefined &&
+            namesMatchCompound(selectedSourceItem.name, selectedProtocol.name)));
+      if (!selectedSourceItem || sourceIsForPreviousProtocol) {
+        setSourcePicked(false);
         const candidates = getAvailableLyophilizedVials(inventory, nextProto.name);
         const match = candidates.find((i) => namesMatchCompound(i.name, nextProto.name));
         if (match && match.strengthUnit !== 'mL') {
@@ -211,8 +223,9 @@ const ReconstituteVialForm: React.FC<Omit<ReconstituteVialModalProps, 'isOpen'>>
               String(Number(toMg(match.strengthAmount, match.strengthUnit).toFixed(4)))
             );
           }
-        } else if (!fromCalculator) {
-          setVialQuantityMg(String(nextProto.vialQuantityMg));
+        } else {
+          setSourceItemId('');
+          if (!fromCalculator) setVialQuantityMg(String(nextProto.vialQuantityMg));
         }
       }
       setPreviousVialEndReason(
@@ -223,6 +236,7 @@ const ReconstituteVialForm: React.FC<Omit<ReconstituteVialModalProps, 'isOpen'>>
 
   const handleSourceChange = (nextId: string) => {
     setSourceItemId(nextId);
+    setSourcePicked(true);
     const item = availableVials.find((i) => i.id === nextId);
     if (item && item.strengthUnit !== 'mL') {
       setVialQuantityMg(String(Number(toMg(item.strengthAmount, item.strengthUnit).toFixed(4))));

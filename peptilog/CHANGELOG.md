@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.3
+
+- **The draw always matches the vial.** When two devices each recorded a new vial, or one changed the dose while the other changed the vial, syncing could keep one vial with the other's size and show the wrong number of units. All of a vial's details now come from the same vial, and the draw is worked out again after every such sync. A new vial from one device is also no longer replaced by a date correction made on another. If you've recorded new vials on more than one device, check that each protocol card shows the vial size you actually mixed.
+- **Clear Sample Data removes only the samples.** Protocols, doses, storage items and skips you added are kept, and so is a sample protocol you edited or logged a dose with. Previously it emptied the whole profile.
+- **An undone skip stays undone.** Reloading the device that made the skip no longer brings it back on every device.
+- **Skipping a deferred dose survives a reload.** It stays listed on the day it was deferred to, and Undo restores the deferral.
+- **Edit forms save only what you changed.** A dose, pause or stock change that arrives from another device while a protocol or storage item is being edited is no longer undone by saving.
+- **New Vial doesn't take the previous protocol's stock.** Changing the protocol in that window selects matching stock for the new one, or none. A vial you pulled from Storage yourself stays selected.
+- **Safer recovery.** If the add-on falls back to its own backup file while PepiLog is open, the device sends the lost changes back with its next save. After a Home Assistant backup is restored, open devices also notice different data that happens to have the same revision number, instead of saving over it.
+
 ## 2.5.2
 
 - **Additional doses now show in Today's Doses.** Doses taken today that don't fill a scheduled dose (extras from **Add extra dose**, a second dose logged from a protocol card, or a dose on a rest day or for a paused protocol) are listed as logged, labelled **Extra dose** or **Logged dose**, after the day's schedule. Previously they only appeared in History. They don't count toward the "completed" total, which stays about the schedule; the Today's Doses card notes how many additional doses were taken.

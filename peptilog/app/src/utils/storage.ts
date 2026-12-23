@@ -132,7 +132,11 @@ function normalizeDoseAdjustments(raw: unknown): DoseAdjustment[] {
       dateKey,
       slotIndex,
       kind,
-      ...(kind === 'deferred' ? { deferredUntil: item.deferredUntil } : {}),
+      // A skipped dose keeps the time it had been deferred to: it stays listed on that day, and
+      // undoing the skip restores the deferral
+      ...(typeof item.deferredUntil === 'string' && !Number.isNaN(Date.parse(item.deferredUntil))
+        ? { deferredUntil: item.deferredUntil }
+        : {}),
       ...(typeof item.reason === 'string' && item.reason.trim() ? { reason: item.reason.trim() } : {}),
       createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date(0).toISOString(),
     });
@@ -170,6 +174,22 @@ function normalizeUser(raw: Partial<UserProfile>, fallbackIndex = 0): UserProfil
   };
 }
 
+/** Brings profiles from any source (server, sync record, older version) to the current shape. */
+export function normalizeUsers(users: Array<Partial<UserProfile>>): UserProfile[] {
+  return users.map((u, i) => normalizeUser(u, i));
+}
+
+/** Profiles from a sync record's JSON, or [] when there are none or it is unreadable. */
+export function parseUsersJson(json: string): UserProfile[] {
+  if (!json) return [];
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? normalizeUsers(parsed as Array<Partial<UserProfile>>) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function loadAppState(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -193,7 +213,7 @@ export function loadAppState(): AppState {
 
     // Multi-user v2 state
     if (Array.isArray(parsed.users) && parsed.users.length > 0) {
-      const users = parsed.users.map((u, i) => normalizeUser(u, i));
+      const users = normalizeUsers(parsed.users);
       const activeUserId = users.some((u) => u.id === parsed.activeUserId)
         ? (parsed.activeUserId as string)
         : users[0].id;
@@ -259,6 +279,8 @@ export interface RemoteStateMeta {
   updatedAt?: string;
   /** When the server last restored its own backup copy after damage. */
   recoveredAt?: string;
+  /** The revision that backup copy held: writes after it were lost. */
+  recoveredRevision?: number;
 }
 
 function readRemoteMeta(raw: unknown): RemoteStateMeta {
@@ -271,6 +293,7 @@ function readRemoteMeta(raw: unknown): RemoteStateMeta {
   if (typeof raw.recoveredAt === 'string' && !Number.isNaN(Date.parse(raw.recoveredAt))) {
     meta.recoveredAt = raw.recoveredAt;
   }
+  if (typeof raw.recoveredRevision === 'number') meta.recoveredRevision = raw.recoveredRevision;
   return meta;
 }
 
@@ -366,7 +389,7 @@ export async function fetchRemoteUsers(): Promise<FetchRemoteUsersResult> {
     if (!parsed || !Array.isArray(parsed.users) || parsed.users.length === 0) {
       return { status: 'unavailable' };
     }
-    const users = parsed.users.map((u, i) => normalizeUser(u, i));
+    const users = normalizeUsers(parsed.users);
     const revision =
       typeof parsed.revision === 'number' && parsed.revision > 0 ? parsed.revision : 1;
     return { status: 'ok', users, revision, meta: readRemoteMeta(parsed) };
@@ -380,15 +403,20 @@ export type SaveRemoteUsersResult =
   | { status: 'conflict'; users: UserProfile[]; revision: number; meta: RemoteStateMeta }
   | { status: 'error' };
 
+/**
+ * Saves to the add-on, based on the copy this device last saw. `baseUpdatedAt` tells two copies
+ * with the same revision number apart, which can happen after a backup is restored.
+ */
 export async function saveRemoteUsers(
   users: UserProfile[],
-  baseRevision?: number
+  baseRevision?: number,
+  baseUpdatedAt?: string
 ): Promise<SaveRemoteUsersResult> {
   try {
     const res = await fetch('./api/state', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ users, baseRevision }),
+      body: JSON.stringify({ users, baseRevision, baseUpdatedAt }),
     });
     const contentType = res.headers.get('content-type') ?? '';
     if (res.status === 409 && contentType.includes('application/json')) {
@@ -398,7 +426,7 @@ export async function saveRemoteUsers(
       if (data?.state && Array.isArray(data.state.users) && data.state.users.length > 0) {
         return {
           status: 'conflict',
-          users: data.state.users.map((u, i) => normalizeUser(u, i)),
+          users: normalizeUsers(data.state.users),
           revision:
             typeof data.state.revision === 'number' && data.state.revision > 0
               ? data.state.revision

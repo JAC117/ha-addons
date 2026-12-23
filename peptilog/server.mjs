@@ -151,6 +151,10 @@ function parseStateFile(file) {
     ...(typeof parsed.recoveredAt === 'string' && !Number.isNaN(Date.parse(parsed.recoveredAt))
       ? { recoveredAt: parsed.recoveredAt }
       : {}),
+    // The revision that .bak copy held: a device that saw a later one still has the lost writes
+    ...(Number.isInteger(parsed.recoveredRevision)
+      ? { recoveredRevision: parsed.recoveredRevision }
+      : {}),
   };
 }
 
@@ -198,7 +202,12 @@ function readPersistedState() {
   }
   if (fs.existsSync(STATE_BACKUP_FILE)) {
     try {
-      const backup = { ...parseStateFile(STATE_BACKUP_FILE), recoveredAt: new Date().toISOString() };
+      const saved = parseStateFile(STATE_BACKUP_FILE);
+      const backup = {
+        ...saved,
+        recoveredAt: new Date().toISOString(),
+        recoveredRevision: saved.revision,
+      };
       writeFileDurably(STATE_FILE, JSON.stringify(backup, null, 2));
       console.warn(`[PepiLog] Restored saved state from backup (revision ${backup.revision})`);
       return backup;
@@ -433,10 +442,21 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
+        if (parsed.baseUpdatedAt !== undefined && typeof parsed.baseUpdatedAt !== 'string') {
+          sendJson(res, 400, { error: 'Invalid baseUpdatedAt: expected a string' });
+          return;
+        }
+
         try {
           const outcome = await enqueueStateWrite(() => {
             const current = readPersistedState();
-            if (current && parsed.baseRevision !== current.revision) {
+            // After a backup is restored, revision numbers are used again for different data, so
+            // the save time has to match too (older clients don't send it)
+            const basedOnCurrent =
+              !current ||
+              (parsed.baseRevision === current.revision &&
+                (parsed.baseUpdatedAt === undefined || parsed.baseUpdatedAt === current.updatedAt));
+            if (!basedOnCurrent) {
               return { conflict: true, state: current };
             }
 
@@ -448,6 +468,9 @@ const server = http.createServer(async (req, res) => {
               updatedAt,
               storeId: current?.storeId ?? crypto.randomUUID(),
               ...(current?.recoveredAt ? { recoveredAt: current.recoveredAt } : {}),
+              ...(current?.recoveredRevision !== undefined
+                ? { recoveredRevision: current.recoveredRevision }
+                : {}),
             };
 
             fs.mkdirSync(DATA_DIR, { recursive: true });

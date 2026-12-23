@@ -1,5 +1,6 @@
 import type { DoseAdjustment, InjectionZoneId, InventoryItem, Protocol, UserProfile } from '../types';
-import { toMg } from './calculations';
+import { toMg, withComputedDraw } from './calculations';
+import { sameData } from './equality';
 
 /**
  * Three-way merge used when a save to the Home Assistant add-on is rejected with a
@@ -18,11 +19,6 @@ import { toMg } from './calculations';
 
 type Rec = Record<string, unknown>;
 
-function isEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 function mergeFields<T extends object>(
   base: T,
   local: T,
@@ -35,7 +31,7 @@ function mergeFields<T extends object>(
   const result: Rec = { ...r };
   const keys = new Set([...Object.keys(b), ...Object.keys(l), ...Object.keys(r)]);
   for (const key of keys) {
-    if (isEqual(l[key], b[key])) continue; // not changed locally: remote value stands
+    if (sameData(l[key], b[key])) continue; // not changed locally: remote value stands
     const bv = b[key];
     const lv = l[key];
     const rv = r[key];
@@ -80,9 +76,9 @@ function mergeEntityList<T extends { id: string }>(
     if (!b) {
       // Added on both sides with the same id: prefer this device's copy
       merged.push(l);
-    } else if (isEqual(l, b)) {
+    } else if (sameData(l, b)) {
       merged.push(r);
-    } else if (isEqual(r, b)) {
+    } else if (sameData(r, b)) {
       merged.push(l);
     } else {
       merged.push(mergeItem(b, l, r));
@@ -93,49 +89,51 @@ function mergeEntityList<T extends { id: string }>(
     if (remoteIds.has(l.id)) return false;
     const b = baseMap.get(l.id);
     // Added locally, or edited locally after a remote deletion
-    return !b || !isEqual(l, b);
+    return !b || !sameData(l, b);
   });
 
   return newLocalPlacement === 'prepend' ? [...localOnly, ...merged] : [...merged, ...localOnly];
 }
 
+/** What describes a protocol's current vial. These always come from one device, never mixed. */
+const VIAL_FIELDS = [
+  'vialQuantityMg',
+  'remainingMg',
+  'bacWaterMl',
+  'reconstitutedDate',
+  'reconstitutedAt',
+  'vialResetAt',
+  'activeVialId',
+  'activeInventoryItemId',
+  'activeBatchNumber',
+] as const satisfies ReadonlyArray<keyof Protocol>;
+
+/** Whether `p` moved to a new vial since `base` (rather than, say, having its date corrected). */
+function startedNewVial(base: Protocol, p: Protocol): boolean {
+  if (p.vialResetAt !== base.vialResetAt) return true;
+  if (p.activeVialId) return p.activeVialId !== base.activeVialId;
+  // Data from before vials had ids: a new date is the only sign of a new vial
+  return p.reconstitutedDate !== base.reconstitutedDate;
+}
+
 function mergeProtocol(b: Protocol, l: Protocol, r: Protocol): Protocol {
-  const localReset =
-    (l.activeVialId !== b.activeVialId && Boolean(l.activeVialId)) ||
-    l.reconstitutedDate !== b.reconstitutedDate ||
-    l.vialResetAt !== b.vialResetAt;
-  const remoteReset =
-    (r.activeVialId !== b.activeVialId && Boolean(r.activeVialId)) ||
-    r.reconstitutedDate !== b.reconstitutedDate ||
-    r.vialResetAt !== b.vialResetAt;
+  const newVial = startedNewVial(b, l) ? l : startedNewVial(b, r) ? r : null;
   // Combine vial deductions from both devices only while both still track the same vial
-  const merged = mergeFields(b, l, r, localReset || remoteReset ? [] : ['remainingMg']);
-  const applyResetFrom = (winner: Protocol) => {
-    merged.reconstitutedDate = winner.reconstitutedDate;
-    merged.remainingMg = winner.remainingMg;
-    if (winner.reconstitutedAt !== undefined) merged.reconstitutedAt = winner.reconstitutedAt;
-    else delete merged.reconstitutedAt;
-    if (winner.vialResetAt !== undefined) merged.vialResetAt = winner.vialResetAt;
-    else delete merged.vialResetAt;
-    if (winner.activeVialId !== undefined) merged.activeVialId = winner.activeVialId;
-    else delete merged.activeVialId;
-    if (winner.activeInventoryItemId !== undefined) {
-      merged.activeInventoryItemId = winner.activeInventoryItemId;
-    } else delete merged.activeInventoryItemId;
-    if (winner.activeBatchNumber !== undefined) {
-      merged.activeBatchNumber = winner.activeBatchNumber;
-    } else delete merged.activeBatchNumber;
-  };
-  if (localReset) {
-    applyResetFrom(l);
-  } else if (remoteReset) {
-    applyResetFrom(r);
+  const merged = mergeFields(b, l, r, newVial ? [] : ['remainingMg']);
+  if (newVial) {
+    const target = merged as unknown as Rec;
+    for (const field of VIAL_FIELDS) {
+      if (newVial[field] === undefined) delete target[field];
+      else target[field] = newVial[field];
+    }
   }
   merged.remainingMg = Math.min(
     Math.max(0, merged.remainingMg),
     Math.max(merged.vialQuantityMg, 0)
   );
-  return merged;
+  // The dose may come from one device and the vial from the other, so neither device's stored
+  // draw can be trusted for the combination
+  return withComputedDraw(merged);
 }
 
 function mergeDoseAdjustment(
@@ -259,6 +257,35 @@ function mergeUser(b: UserProfile, l: UserProfile, r: UserProfile): UserProfile 
     ),
   };
   return reconcileConcurrentVialResets(b, l, r, merged);
+}
+
+/**
+ * A merge base for when the add-on lost its latest writes (it fell back to its backup file) and
+ * other devices have saved since. Leaves out everything the server no longer has, so what this
+ * device still holds counts as added here instead of deleted there. Fields of entries the
+ * server does have (such as a vial's remaining amount) still follow the server's copy.
+ */
+export function withoutLostWrites(base: UserProfile[], remote: UserProfile[]): UserProfile[] {
+  const remoteById = new Map(remote.map((u) => [u.id, u]));
+  const stillThere = <T extends { id: string }>(list: T[], remoteList: T[]): T[] => {
+    const ids = new Set(remoteList.map((x) => x.id));
+    return list.filter((x) => ids.has(x.id));
+  };
+  return base.flatMap((u) => {
+    const r = remoteById.get(u.id);
+    if (!r) return [];
+    return [
+      {
+        ...u,
+        protocols: stillThere(u.protocols, r.protocols),
+        logs: stillThere(u.logs, r.logs),
+        inventory: stillThere(u.inventory, r.inventory),
+        doseAdjustments: stillThere(u.doseAdjustments, r.doseAdjustments),
+        vialHistory: stillThere(u.vialHistory, r.vialHistory),
+        protocolHistory: stillThere(u.protocolHistory, r.protocolHistory),
+      },
+    ];
+  });
 }
 
 export function mergeUsersThreeWay(
