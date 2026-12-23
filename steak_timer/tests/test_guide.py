@@ -115,3 +115,23 @@ def test_bad_input():
     with pytest.raises(ValueError):
         build_plan(flip_style="sideways")
     assert build_plan(thickness_mm=500).thickness_mm == 80
+
+
+@pytest.mark.parametrize("cut", list(CUTS))
+@pytest.mark.parametrize("doneness", DONENESS_ORDER)
+@pytest.mark.parametrize("method", ["pan_sear", "grill"])
+def test_time_on_the_heat_never_leaps_with_one_more_millimetre(cut, doneness, method):
+    times = [build_plan(cut, doneness, method, mm).cook_seconds for mm in range(10, 81)]
+    for mm, (a, b) in enumerate(zip(times, times[1:]), 11):
+        assert b <= a * 1.2 + 10, f"{a} s at {mm - 1} mm, {b} s at {mm} mm"
+
+
+@pytest.mark.parametrize("cut", list(CUTS))
+@pytest.mark.parametrize("doneness", DONENESS_ORDER)
+@pytest.mark.parametrize("method", ["pan_sear", "grill"])
+def test_flip_often_gives_both_sides_the_same_heat(cut, doneness, method):
+    for mm in range(10, 81):
+        turns = [s for s in build_plan(cut, doneness, method, mm, "frequent").steps if s.key.startswith("turn_")]
+        if turns:
+            assert sum(s.duration for s in turns[::2]) == sum(s.duration for s in turns[1::2])
+            assert f"every {turns[0].duration} seconds" in turns[0].instruction

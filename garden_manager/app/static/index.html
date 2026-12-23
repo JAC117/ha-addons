@@ -39,7 +39,7 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font: 400 15px/1.5 Roboto, "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  -webkit-font-smoothing: antialiased;
+  -webkit-font-smoothing: antialiased; overflow-wrap: anywhere;  /* names of devices can be long and have no spaces */
 }
 h1 { font-size: 28px; line-height: 1.2; font-weight: 400; margin: 0; letter-spacing: -.01em; text-wrap: balance; }
 h2 { font-size: 17px; line-height: 1.35; font-weight: 500; margin: 0; }
@@ -60,9 +60,11 @@ small, .small { font-size: 13px; line-height: 1.45; }
 }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; color: inherit; text-decoration: none; white-space: nowrap; }
 .brand .icon { width: 24px; height: 24px; color: var(--leaf); }
-.tabs { display: flex; align-self: stretch; gap: 2px; }
+.brand, .bar-end { flex: none; }
+.tabs { display: flex; align-self: stretch; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }  /* if all else fails it scrolls by itself, not the page */
+.tabs a:focus-visible { outline-offset: -3px; }
 .tabs a {
-  display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--ink2); text-decoration: none;
+  display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; padding: 0 14px; color: var(--ink2); text-decoration: none;
   font-size: 14px; font-weight: 500; border-bottom: 3px solid transparent; border-top: 3px solid transparent;
 }
 .tabs a:hover { color: var(--ink); background: var(--hover); }
@@ -117,7 +119,7 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
 .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; align-items: start; }
 .check { display: flex; gap: 10px; align-items: flex-start; }
 .check input { margin-top: 2px; }
-.seg { display: inline-flex; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: 99px; padding: 3px; gap: 2px; background: var(--card); }
+.seg { display: inline-flex; flex-wrap: wrap; justify-self: start; max-width: 100%; border: 1px solid var(--line); border-radius: 99px; padding: 3px; gap: 2px; background: var(--card); }
 .seg label { position: relative; cursor: pointer; }
 .seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; min-height: 0; cursor: pointer; }
 .seg span { display: block; padding: 5px 14px; border-radius: 99px; font-size: 14px; font-weight: 500; color: var(--ink2); white-space: nowrap; }
@@ -159,17 +161,18 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
 .split.wrap { flex-wrap: wrap; }
 .split .trouble { flex: 1 0 100%; }
 .trouble { color: var(--bad); }
-.notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; background: var(--warn-soft); }
-.notice .icon { color: var(--warn); margin-top: 1px; }
-.notice.bad { background: var(--bad-soft); } .notice.bad .icon { color: var(--bad); }
-.notice.rain { background: var(--water-soft); } .notice.rain .icon { color: var(--water); }
+.notice { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; background: var(--warn-soft); }
+.notice > .icon { color: var(--warn); margin-top: 1px; } .notice p { flex: 1 1 200px; min-width: 0; }
+.notice.bad { background: var(--bad-soft); } .notice.bad > .icon { color: var(--bad); }
+.notice.rain { background: var(--water-soft); } .notice.rain > .icon { color: var(--water); }
 .empty { padding: 40px 24px; text-align: center; }
 .empty p { margin: 6px auto 16px; color: var(--ink2); max-width: 46ch; }
 
 /* Activity log */
 .log-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .log-head h2 { flex: 1 1 160px; }
-.log-head select { width: auto; min-width: 150px; min-height: 36px; padding: 5px 10px; font-size: 14px; }
+.log-head select { width: auto; min-width: 150px; max-width: 100%; }
+.log-head select, .compact { min-height: 36px; padding: 5px 10px; font-size: 14px; }
 .day { padding: 14px 16px 4px; font-size: 13px; font-weight: 500; color: var(--ink2); }
 .entry { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; padding: 8px 16px; }
 .entry .mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--hover); color: var(--ink2); }
@@ -277,11 +280,11 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-top: 1px solid var(--line); background: none;
   text-align: left; cursor: pointer;
 }
-.pick:hover { background: var(--hover); } .pick > span:nth-child(2) { flex: 1; min-width: 0; } .pick small { display: block; }
+.pick:hover { background: var(--hover); } .pick > span:nth-child(2) { flex: 1; min-width: 0; } .pick > span:last-child { flex: none; max-width: 40%; text-align: right; } .pick small { display: block; }
 
 /* Planner */
 .filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin-bottom: 14px; }
-.filters input[type=search] { width: 230px; } .filters select { width: auto; }
+.filters input[type=search] { width: 230px; } .filters select { width: auto; max-width: 100%; }
 .key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-left: auto; font-size: 13px; color: var(--ink2); }
 .key span { display: inline-flex; align-items: center; gap: 7px; }
 .key i { width: 18px; height: 7px; border-radius: 2px; }
@@ -290,14 +293,15 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
 .gantt thead th { position: sticky; top: 56px; background: var(--card); z-index: 2; border-bottom: 1px solid var(--line); }
 .gantt thead th:first-child { border-top-left-radius: 12px; } .gantt thead th:last-child { border-top-right-radius: 12px; }
 .gantt .crop-col { width: 210px; }
-.months { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); font-size: 13px; color: var(--ink2); }
+.months { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); font-size: 13px; color: var(--ink2); }
 .months span { padding: 12px 2px 8px; text-align: center; }
-.months .now { color: var(--ink); font-weight: 700; }
+.months .now { color: var(--ink); font-weight: 700; } .months .rest { font-style: normal; }
 .gantt tbody tr:hover { background: var(--hover); }
 .gantt tbody td, .gantt tbody th { border-top: 1px solid var(--line); padding: 0; }
 .gantt tbody tr:first-child > * { border-top: 0; }
 .crop-btn { display: flex; align-items: center; gap: 10px; width: 100%; height: 52px; padding: 0 8px 0 16px; border: 0; background: none; text-align: left; cursor: pointer; font-size: 14px; }
-.crop-btn b { font-weight: 500; display: block; line-height: 1.3; } .crop-btn small { color: var(--ink2); font-size: 12.5px; }
+.crop-btn > span:last-child { max-width: 30vw; }
+.crop-btn b { font-weight: 500; display: block; line-height: 1.3; overflow-wrap: break-word; } .crop-btn small { color: var(--ink2); font-size: 12.5px; }
 .crop-btn:focus-visible { outline-offset: -2px; }
 .track { position: relative; height: 52px; background: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / calc(100% / 12) 100%; }
 .track .this-month { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--leaf) 13%, transparent); width: calc(100% / 12); }
@@ -336,6 +340,7 @@ dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%;
   background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .2);
 }
 .options li { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.options li > span + span { flex: none; max-width: 45%; text-align: right; }
 .options li[aria-selected=true], .options li:hover { background: var(--leaf-soft); }
 .options code { font-family: inherit; font-size: 12.5px; color: var(--ink2); display: block; overflow-wrap: anywhere; }
 #toasts { position: fixed; inset: auto auto 24px 50%; transform: translateX(-50%); z-index: 20; display: grid; gap: 8px; width: min(460px, calc(100vw - 24px)); margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
@@ -344,7 +349,9 @@ dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%;
 .toast span { flex: 1; } .toast button { background: none; border: 0; color: #a9dcb9; font-weight: 500; padding: 6px 10px; cursor: pointer; }
 .toast.bad button { color: #ffd2cd; }
 
+/* Six tabs fill most of the bar. As it gets narrower, what matters least gives way first. */
 @media (max-width: 1180px) {
+  .bar { gap: 12px; } .tabs a { padding: 0 11px; } .link-state span { display: none; }
   .jobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mapper { grid-template-columns: minmax(0, 1fr) 280px; }
   .mapper > .card { max-height: none; }
@@ -353,25 +360,28 @@ dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%;
   .palette-pick { display: block; }
 }
 @media (max-width: 960px) {
-  .bar { gap: 12px; }
-  .link-state span { display: none; }
+  .tabs a .icon { display: none; }
   .two, .halves { grid-template-columns: minmax(0, 1fr); }
   .key { margin-left: 0; }
 }
+@media (max-width: 860px) { .brand span { display: none; } }
 @media (max-width: 760px) {
+  .brand { flex: 0 1 auto; min-width: 0; } .brand span { display: inline; overflow: hidden; text-overflow: ellipsis; } .tabs a .icon { display: block; }
   main { padding: 16px 12px calc(96px + env(safe-area-inset-bottom)); }
   h1 { font-size: 24px; }
   .tabs {
     position: fixed; inset: auto 0 0 0; height: calc(60px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
     background: var(--card); border-top: 1px solid var(--line); z-index: 6; gap: 0;
   }
-  .tabs a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 0; font-size: 12px; border: 0; border-top: 3px solid transparent; }
+  .tabs a { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 2px; padding: 0; font-size: 12px; border: 0; border-top: 3px solid transparent; }
+  .tabs a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .tabs a[aria-current] { border-top-color: var(--leaf); }
   .jobs { grid-template-columns: minmax(0, 1fr); }
   .mapper { grid-template-columns: minmax(0, 1fr); }
   .palette { grid-row: auto; }
   .rows > li, .two .rows > li { grid-template-columns: minmax(0, 1fr); }
   .rows .actions { justify-content: flex-start; }
+  .months .rest { display: none; } .months span { padding-inline: 0; }
   .gantt .crop-col { width: 118px; } .crop-btn { padding-left: 10px; gap: 7px; } .crop-btn small { display: none; }
   .entry { grid-template-columns: 32px minmax(0, 1fr) auto; }
   .entry .when { grid-column: 2; grid-row: 2; } .entry .icon-btn { grid-column: 3; grid-row: 1; }
@@ -379,9 +389,11 @@ dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%;
   .log-head h2 { flex-basis: 100%; }
   .log-head select { flex: 1 1 110px; min-width: 0; }
   #toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
-  .month-pick { grid-template-columns: repeat(6, 1fr); }
+  .month-pick { grid-template-columns: repeat(auto-fill, minmax(45px, 1fr)); }
 }
-@media (max-width: 400px) { .tabs a { font-size: 11px; } }
+@media (max-width: 400px) { .tabs a { font-size: 11px; } .seg { border-radius: 20px; } .seg span { padding: 5px 10px; } }
+/* With smaller text in a field, an iPhone zooms in on it, and then the page slides sideways. */
+@media (pointer: coarse) { input:not([type=checkbox], [type=radio]), select, textarea { font-size: 16px !important; } }
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: rise .16s ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -390,7 +402,7 @@ dialog form { display: flex; flex-direction: column; min-height: 0; width: 100%;
 </head>
 <body>
 <header class="bar">
-  <a class="brand" href="#/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2,22V20C2,20 7,18 12,18C17,18 22,20 22,20V22H2M11.3,9.1C10.1,5.2 4,6.1 4,6.1C4,6.1 4.2,13.9 9.9,12.7C9.5,9.8 8,9 8,9C10.8,9 11,12.4 11,12.4V17C11.3,17 11.7,17 12,17C12.3,17 12.7,17 13,17V12.8C13,12.8 13,8.9 16,7.9C16,7.9 14,10.9 14,12.9C21,13.6 21,4 21,4C21,4 12.1,3 11.3,9.1Z"/></svg>Garden Manager</a>
+  <a class="brand" href="#/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2,22V20C2,20 7,18 12,18C17,18 22,20 22,20V22H2M11.3,9.1C10.1,5.2 4,6.1 4,6.1C4,6.1 4.2,13.9 9.9,12.7C9.5,9.8 8,9 8,9C10.8,9 11,12.4 11,12.4V17C11.3,17 11.7,17 12,17C12.3,17 12.7,17 13,17V12.8C13,12.8 13,8.9 16,7.9C16,7.9 14,10.9 14,12.9C21,13.6 21,4 21,4C21,4 12.1,3 11.3,9.1Z"/></svg><span>Garden Manager</span></a>
   <nav class="tabs" id="tabs" aria-label="Sections"></nav>
   <div class="bar-end">
     <div class="link-state" id="link-state" role="status"></div>
@@ -636,6 +648,8 @@ const family = name => {
   const [label, slot, leaves, width, core] = FAMILIES[name] ?? [name, 0, 6, .45];
   return { label, slot, leaves, width, core: Boolean(core) };
 };
+/** Families as [name, label], by label. */
+const familyList = names => [...new Set(names)].map(name => [name, family(name).label]).sort((a, b) => a[1].localeCompare(b[1]));
 const familyDot = name => html`<span class="dot fam${family(name).slot}${family(name).core ? ' core' : ''}"></span>`;
 
 // ---------------------------------------------------------------- toasts and dialogs
@@ -1080,7 +1094,7 @@ const Plan = {
           ${short.length < lines.length && html`<button type="button" class="btn quiet" data-act="all-past">Show all ${lines.length}</button>`}`
         : html`<p class="muted small" style="margin-top:6px">Plants that grew here for two weeks or more are listed once you remove them.</p>`}
       <button type="button" class="btn quiet" data-act="add-past" style="margin-left:-10px">${icon('plus')}Add an earlier crop</button>
-      ${lines.length > 0 && field('Warn if the same family returns', html`<select id="rotation-years" data-change="rotation-years" style="font-size:14px;min-height:36px;padding:5px 10px">${options([[0, 'Never'], ...[1, 2, 3, 4, 5].map(n => [n, `Within ${plural(n, 'year')}`])], S.past.years)}</select>`)}</div>`;
+      ${lines.length > 0 && field('Warn if the same family returns', html`<select id="rotation-years" data-change="rotation-years" class="compact">${options([[0, 'Never'], ...[1, 2, 3, 4, 5].map(n => [n, `Within ${plural(n, 'year')}`])], S.past.years)}</select>`)}</div>`;
   },
 
   fits() {
@@ -1385,7 +1399,7 @@ const nameDay = day => daysBetween(today(), day) < 2 ? relDay(day) : `on ${noon(
 
 /** Hot days ahead, and what is wrong with reminders or the forecast. */
 const reminderNotices = () => {
-  const problem = (symbol, text) => html`<div class="notice bad">${icon(symbol)}<p style="flex:1">${text}</p><button class="btn" data-act="reminders">Reminders</button></div>`;
+  const problem = (symbol, text) => html`<div class="notice bad">${icon(symbol)}<p>${text}</p><button class="btn" data-act="reminders">Reminders</button></div>`;
   const { hot, at_risk: risk, errors, forecast_error: blind } = S.reminders, ahead = hot.some(h => h.day > today()), tender = [...new Set(risk.filter(r => !r.new).map(r => r.crop_name))], young = [...new Set(risk.filter(r => r.new).map(r => r.crop_name))];
   return html`${hot.length > 0 && html`<div class="notice">${icon('heat')}<p><b style="font-weight:500">${unit.heat(hot[0].high)} forecast ${nameDay(hot[0].day)}${hot.length > 1 && `, ${andList(hot.slice(1).map(h => `${unit.heat(h.high)} ${nameDay(h.day)}`))}`}.</b>
       ${ahead && 'Water early in the morning.'}${tender.length > 0 && ` Shade ${andList(tender)}${young.length > 0 ? `, and new plants such as ${andList(young)}` : ''}.`}${!tender.length && young.length > 0 && ` Shade new plants such as ${andList(young)}.`}</p></div>`}
@@ -1496,7 +1510,7 @@ const beds = {
       return html`<div class="head"><div><h1>Beds</h1></div></div><div class="card empty"><h2>Draw your first bed</h2>
         <p>Enter its size, then place crops on a 10 cm grid to check spacing and companions.</p>${add}</div>`;
     }
-    const room = Math.min(innerWidth - 40, 460), scale = Math.min(room / Math.max(...S.beds.map(b => Math.max(b.width_cm, b.length_cm))), 1.7);
+    const room = Math.min(document.documentElement.clientWidth - 40, 460), scale = Math.min(room / Math.max(...S.beds.map(b => Math.max(b.width_cm, b.length_cm))), 1.7);
     return html`<div class="head"><div><h1>Beds</h1><p>All drawn to the same scale.</p></div><div class="actions">${add}</div></div>
       <div class="yard">${S.beds.map(b => {
         const plants = S.plants.filter(p => p.bed_id === b.id), bad = pairsIn(plants).filter(p => p.kind === 'bad').length;
@@ -1563,7 +1577,7 @@ const zoneRows = () => S.water.zones.map(z => html`<li>
 const rainNotice = () => {
   const r = S.water.rain;
   return html`<div class="notice${r?.paused ? ' rain' : ''}" style="${!r?.paused && 'background:var(--card);border:1px solid var(--line)'}">${icon('rain')}
-    <p style="flex:1">${r ? rainText(r) : 'Link a rain sensor to see when automatic watering should be paused.'}</p>
+    <p>${r ? rainText(r) : 'Link a rain sensor to see when automatic watering should be paused.'}</p>
     <button class="btn" data-act="rain">${r ? 'Change sensor' : 'Link rain sensor'}</button></div>`;
 };
 
@@ -1696,7 +1710,7 @@ function gantt() {
   if (!list.length) return html`<div class="card empty"><h2>No crops match</h2><p>Try a different search, or turn off Plant now to see the whole year.</p><button class="btn" data-act="clear-filters">Clear filters</button></div>`;
   const day = Number(today().slice(8)), at = html`<i class="today" style="left:${((m - 1) + (day - .5) / new Date(Date.UTC(Number(today().slice(0, 4)), m, 0)).getUTCDate()) / 12 * 100}%"></i>`;
   return html`<table class="card gantt"><thead><tr><th scope="col" class="crop-col"><span class="sr">Crop</span></th>
-    <th scope="col"><div class="months">${MONTHS.map((name, i) => html`<span class="${i + 1 === m && 'now'}" title="${name}">${innerWidth < 760 ? name[0] : name.slice(0, 3)}</span>`)}${at}</div></th></tr></thead>
+    <th scope="col"><div class="months">${MONTHS.map((name, i) => html`<span class="${i + 1 === m && 'now'}" title="${name}">${name[0]}<i class="rest">${name.slice(1, 3)}</i></span>`)}${at}</div></th></tr></thead>
     <tbody>${list.map(c => html`<tr><th scope="row"><button class="crop-btn" data-act="crop" data-id="${c.id}">${familyDot(c.family)}<span><b>${c.name}</b><small>${unit.short(c.spacing_cm)}, ${c.days_to_maturity} days</small></span></button></th>
       <td><div class="track"><i class="this-month" style="left:${(m - 1) / 12 * 100}%"></i>${lanes(c)}${at}
         <span class="sr">${LANES.filter(([, , key]) => c[key].length).map(([, label, key]) => `${label} ${monthNames(c[key])}`).join('. ')}</span></div></td></tr>`)}</tbody></table>`;
@@ -1713,7 +1727,7 @@ const planner = {
       S.planner.now = true;
       history.replaceState(null, '', '#/planner');  // so the filter can be turned off again
     }
-    const kin = [...new Set(S.crops.map(c => c.family))].map(f => [f, family(f).label]).sort((a, b) => a[1].localeCompare(b[1]));
+    const kin = familyList(S.crops.map(c => c.family));
     return html`<div class="head"><div><h1>Planting planner</h1><p>${S.status.region}. Select a crop for spacing, companions and notes.</p></div>
         <div class="actions"><button class="btn main" data-act="edit-crop">${icon('plus')}Add crop</button></div></div>
       <div class="filters"><input type="search" id="planner-search" data-input="planner" placeholder="Search crops" aria-label="Search crops" value="${S.planner.search}">
@@ -2050,8 +2064,9 @@ function cropEditDialog(crop) {
   const number = (name, value, min, step = 1) => html`<input name="${name}" type="number" min="${min}" step="${step}" required value="${value}">`;
   return openDialog({
     title: crop ? `Edit ${crop.name}` : 'Add a crop', submit: crop ? 'Save crop' : 'Add crop', wide: true,
-    body: html`<div class="row">${field('Name', html`<input name="name" required maxlength="60" value="${c.name}" autofocus>`)}
-        ${field('Plant family', html`<input name="family" required maxlength="60" list="families" value="${c.family}"><datalist id="families">${[...new Set([...Object.keys(FAMILIES), ...S.crops.map(o => o.family)])].map(f => html`<option value="${f}">${family(f).label}</option>`)}</datalist>`)}</div>
+    body: html`<div class="row" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">${field('Name', html`<input name="name" required maxlength="60" value="${c.name}" autofocus>`)}
+        ${field('Plant family', html`<select name="family" required>${options([['', 'Choose a family'], ...familyList([...Object.keys(FAMILIES), ...S.crops.map(o => o.family)]), ['*', 'Another family']], c.family)}</select>`)}</div>
+      <div id="other-family" hidden>${field('Name of the family', html`<input name="other_family" maxlength="60" placeholder="Malvaceae">`, 'Crops with the same family name are treated as related.')}</div>
       <div class="row">${field(`Spacing, ${unit.shortName()}`, number('spacing', unit.fromCm(c.spacing_cm), 1, 'any'))}${field('Sun', html`<select name="sun">${options(['Full Sun', 'Part Shade'], c.sun)}</select>`)}
         ${field('Water needs', html`<select name="water_needs">${options(['Low', 'Medium', 'High'], c.water_needs)}</select>`)}</div>
       <div class="row">${field('Days to first harvest', number('days_to_maturity', c.days_to_maturity, 1), 'From sowing seed')}${field('Age of a seedling, days', number('seedling_days', c.seedling_days, 0), 'When planted out')}
@@ -2059,7 +2074,12 @@ function cropEditDialog(crop) {
       ${months('sow_months', 'Sow seed')}${months('transplant_months', 'Plant seedlings')}${months('harvest_months', 'Harvest')}
       ${others('companions', 'Good companions')}${others('antagonists', 'Keep apart')}
       ${field('Notes', html`<textarea name="notes" maxlength="2000">${c.notes}</textarea>`)}`,
-    async onSubmit({ spacing, ...v }) {
+    setup(dialog, form) {
+      const { family: kin, other_family: other } = form.elements;
+      kin.onchange = () => { other.required = kin.value === '*'; $('#other-family', dialog).hidden = !other.required; if (other.required) other.focus(); };
+    },
+    async onSubmit({ spacing, other_family: other, ...v }) {
+      if (v.family === '*') v.family = other;
       for (const key of ['sow_months', 'transplant_months', 'harvest_months']) v[key] = v[key].map(Number);
       for (const key of ['days_to_maturity', 'seedling_days', 'harvest_days']) v[key] = num(v[key]);
       await api(crop ? 'PATCH' : 'POST', crop ? `crops/${crop.id}` : 'crops', { ...v, spacing_cm: Math.round(unit.toCm(num(spacing))) });
@@ -2257,7 +2277,7 @@ async function show() {
   $('#view').painted = null;
   paint($('#view'), page.view(at));
   page.ready?.();
-  paint($('#tabs'), PAGES.map(([name, p, symbol]) => html`<a href="#/${name}"${attr(at.name === name, 'aria-current="page"')}>${icon(symbol)}${p.title}</a>`));
+  paint($('#tabs'), PAGES.map(([name, p, symbol]) => html`<a href="#/${name}"${attr(at.name === name, 'aria-current="page"')}>${icon(symbol)}<span>${p.title}</span></a>`));
   if (moved) scrollTo(0, 0);
 }
 
@@ -2297,8 +2317,17 @@ async function poll() {
   addEventListener('hashchange', navigate);
   document.addEventListener('visibilitychange', poll);
   setInterval(poll, 10000);
-  let resizing;
-  addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (page === bedPage) Plan.draw(); else if (page === beds || page === planner) navigate(); }, 150); });
+  let resizing, width = innerWidth;
+  addEventListener('resize', () => {
+    clearTimeout(resizing);
+    resizing = setTimeout(() => {
+      if (page === bedPage) Plan.draw();
+      // Never draw a whole page again for a new height. A keyboard or a list that opens changes that too,
+      // and whatever someone was typing in or choosing from would be gone.
+      else if (page === beds && innerWidth !== width) navigate();
+      width = innerWidth;
+    }, 150);
+  });
 })();
 </script>
 </body>

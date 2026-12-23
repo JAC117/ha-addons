@@ -83,23 +83,30 @@ class SteakTimerApp:
             self._stop.wait(0.25)
 
     def _ha_loop(self) -> None:
-        units_done = self.unit_pref != "auto"
-        next_units = last_probe = 0.0
+        self._units_done = self.unit_pref != "auto"
+        self._next_units = self._last_probe = 0.0
         while not self._stop.is_set():
-            now = time.monotonic()
-            if not units_done and now >= next_units:
-                unit = self.ha.temperature_unit()
-                if unit:
-                    self.engine.set_fahrenheit(unit == "°F")
-                    units_done = True
-                    _LOGGER.info("Using %s from Home Assistant", unit)
-                else:
-                    next_units = now + 30
-            # Every 2 s while cooking (checked each loop, so a new cook speeds it up at once), else every 15 s.
-            if self.probe_entity and now - last_probe >= (2 if self.engine.is_running else 15):
-                last_probe = now
-                self.engine.update_probe(self.ha.probe_celsius(self.probe_entity))
+            try:
+                self._poll_ha(time.monotonic())
+            except Exception:  # noqa: BLE001 - whatever goes wrong, keep watching the steak
+                _LOGGER.exception("Couldn't read from Home Assistant")
+                self.engine.update_probe(None)
             self._stop.wait(0.5)
+
+    def _poll_ha(self, now: float) -> None:
+        # The probe first: units can wait, the steak can't.
+        # Every 2 s while cooking (checked each loop, so a new cook speeds it up at once), else every 15 s.
+        if self.probe_entity and now - self._last_probe >= (2 if self.engine.is_running else 15):
+            self._last_probe = now
+            self.engine.update_probe(self.ha.probe_celsius(self.probe_entity))
+        if not self._units_done and now >= self._next_units:
+            unit = self.ha.temperature_unit()
+            if unit:
+                self.engine.set_fahrenheit(unit == "°F")
+                self._units_done = True
+                _LOGGER.info("Using %s from Home Assistant", unit)
+            else:
+                self._next_units = now + 30
 
     def meta(self) -> dict[str, Any]:
         return {
@@ -113,19 +120,27 @@ class SteakTimerApp:
         }
 
 
+def step_number(body: dict[str, Any] | None) -> int | None:
+    """The step the person was looking at when they tapped, if the page said."""
+    step = (body or {}).get("step")
+    return step if isinstance(step, int) else None
+
+
 def make_handler(app: SteakTimerApp) -> type[BaseHTTPRequestHandler]:
     engine = app.engine
 
     actions = {
         "/api/settings": lambda body: engine.set_settings(body or {}),
         "/api/start": lambda body: engine.start(body or None),
-        "/api/next": lambda body: engine.next_step(),
+        "/api/next": lambda body: engine.next_step(step_number(body)),
+        "/api/back": lambda body: engine.previous_step(step_number(body)),
+        "/api/ack": lambda body: engine.acknowledge((body or {}).get("seq")),
         "/api/pause": lambda body: engine.pause_resume(),
         "/api/stop": lambda body: engine.stop(),
     }
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "SteakTimer/1.0"
+        server_version = "SteakTimer/1.1"
         protocol_version = "HTTP/1.1"
 
         def log_message(self, fmt: str, *args: Any) -> None:  # quiet access log

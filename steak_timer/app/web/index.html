@@ -7,7 +7,7 @@
 <title>Steak Timer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23263130'/%3E%3Crect x='8' y='22' width='48' height='22' rx='9' fill='%233e2216'/%3E%3Crect x='11' y='25' width='42' height='16' rx='7' fill='%23d24b5a'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -142,12 +142,13 @@ input[type="range"] { flex: 1; accent-color: var(--ember); height: 32px; }
 .go span { font-weight: 500; opacity: 0.85; }
 .go:active { transform: translateY(1px); }
 
-.actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 18px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
 .act {
   border: 1px solid var(--chalk-3); background: none; border-radius: 12px; cursor: pointer;
   padding: 14px 8px; font-weight: 600; min-height: 56px;
 }
 .act.primary { background: var(--chalk); color: var(--slate); border-color: var(--chalk); }
+.act:disabled { opacity: 0.4; cursor: default; }
 .act.armed { border-color: var(--ember); color: var(--ember); }
 
 /* ---------- guide ---------- */
@@ -161,6 +162,7 @@ input[type="range"] { flex: 1; accent-color: var(--ember); height: 32px; }
 .look dt { color: var(--chalk-2); }
 .look dd { margin: 0; }
 .safety { color: var(--chalk-2); font-size: 0.9375rem; border-top: 1px solid var(--rule); padding-top: 14px; margin-top: 26px; }
+.awake-note { color: var(--chalk-2); font-size: 0.9375rem; margin: 14px 0 0; max-width: 60ch; }
 .setup-info { color: var(--chalk-3); font-size: 0.875rem; margin-top: 18px; }
 
 ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
@@ -177,7 +179,7 @@ ol.steps li.current p { color: var(--chalk); }
 
 /* ---------- alert + toast ---------- */
 .alert {
-  position: fixed; inset: 0 0 auto 0; z-index: 10;
+  position: sticky; top: 0; z-index: 10;  /* stays in view, but moves the page down rather than covering it */
   background: var(--ember); color: var(--ember-ink);
   padding: calc(14px + env(safe-area-inset-top)) 20px 14px;
   display: flex; gap: 16px; align-items: center;
@@ -238,8 +240,10 @@ ol.steps li.current p { color: var(--chalk); }
         <div class="actions" id="run-actions">
           <button type="button" class="act" id="btn-pause">Pause</button>
           <button type="button" class="act primary" id="btn-next">Next step</button>
+          <button type="button" class="act" id="btn-back">Back</button>
           <button type="button" class="act" id="btn-stop">Stop</button>
         </div>
+        <p class="awake-note" id="awake-note" hidden></p>
       </div>
 
       <div id="done-info" hidden>
@@ -313,17 +317,22 @@ const BAND = { blue: 0.04, rare: 0.07, medium_rare: 0.11, medium: 0.17, medium_w
 const MARBLED = new Set(["scotch_fillet", "tomahawk", "picanha"]);
 const GRAINY = new Set(["flank", "skirt", "hanger"]);
 
-let META = null, S = null, offset = 0, lastSeq = null, pendingThick = null, stopArmed = null;
+let META = null, S = null, offset = 0, lastAlert = null, pendingThick = null, stopArmed = null;
 let soundOn = true, audio = null, wakeLock = null;
 try { soundOn = localStorage.getItem("steak-sound") !== "off"; } catch (e) {}
 
 /* ---------------- helpers ---------------- */
 async function api(path, body) {
-  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-  const res = await fetch(path, opts);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `The timer answered with an error (${res.status}).`);
-  return data;
+  const giveUp = new AbortController(), timer = setTimeout(() => giveUp.abort(), 8000);
+  const opts = { signal: giveUp.signal };
+  if (body !== undefined) Object.assign(opts, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    const res = await fetch(path, opts);
+    const data = await res.json();
+    if (res.ok) return data;
+    if (data.error) throw Object.assign(new Error(data.error), { refused: true });
+    throw new Error(`Status ${res.status}`);
+  } finally { clearTimeout(timer); }
 }
 function fmtClock(sec) {
   if (sec == null) return "–";
@@ -464,7 +473,7 @@ function buildOptions() {
   range.min = META.thickness.min; range.max = META.thickness.max;
   range.addEventListener("input", () => {
     pendingThick = Number(range.value); renderThickness(); renderSteak();
-    clearTimeout(range.t); range.t = setTimeout(() => change("thickness", pendingThick), 250);
+    clearTimeout(change.t); change.t = setTimeout(() => change("thickness", pendingThick), 250);
   });
   const ha = META.home_assistant, bits = [];
   bits.push(ha.notifications ? `Alerts go to ${ha.notifications}.` : "Phone alerts are off. Turn them on in the app's Configuration tab.");
@@ -474,10 +483,16 @@ function buildOptions() {
 }
 
 async function change(key, value) {
-  if (!S || S.settings[key] === value && key !== "thickness") return;
+  if (!S || (S.settings[key] === value && key !== "thickness")) return;
+  const before = { ...S.settings };
   S.settings[key] = value; renderSettings();
-  try { S = adopt(await api("api/settings", { [key]: value })); if (key === "thickness") pendingThick = null; render(); }
-  catch (e) { toast(e.message); poll(true); }
+  const ok = await sync("api/settings", { [key]: value });
+  if (key === "thickness" && (!ok || pendingThick === value)) pendingThick = null;
+  if (!ok) {  // don't show a choice the timer hasn't got
+    S.settings = before;
+    $("thick").value = before.thickness;
+  }
+  render();
 }
 
 function renderThickness() {
@@ -509,10 +524,11 @@ function renderSettings() {
 
 /* ---------------- main render ---------------- */
 function adopt(st) { offset = st.server_time - Date.now() / 1000; return st; }
+function isRunning() { return !!S && ["cooking", "resting", "paused"].includes(S.status); }
 
 function render() {
   if (!S || !META) return;
-  const st = S, plan = st.plan, running = ["cooking", "resting", "paused"].includes(st.status);
+  const st = S, plan = st.plan, running = isRunning();
   const step = st.step_index != null ? plan.steps[st.step_index] : null;
   // Switching between setup, cooking and done changes the page a lot: start at the top.
   const view = running ? "run" : st.status;
@@ -533,6 +549,7 @@ function render() {
     $("then").innerHTML = nxt ? `Then: <b></b>` : "Last step";
     if (nxt) $("then").querySelector("b").textContent = nxt.title;
     $("btn-pause").textContent = st.status === "paused" ? "Resume" : "Pause";
+    $("btn-back").disabled = st.step_index === 0;
   } else if (st.status === "done") {
     $("kicker").textContent = `${plan.doneness} ${plan.cut.toLowerCase()}`;
     $("title").textContent = "Time to eat";
@@ -554,8 +571,9 @@ function render() {
   $("probe-bar").hidden = !showBar;
   if (showBar) {
     $("probe-now").textContent = pr.text;
-    $("probe-target").textContent = !pr.armed && pr.celsius >= pr.target_c
-      ? "too hot to trust. Is it in the centre of the steak?" : `aiming for ${pr.target_text}`;
+    $("probe-target").textContent = pr.problem === "hot" ? "too hot to trust. Is it in the centre of the steak?"
+      : pr.problem === "jumped" ? "jumped, so it's ignored. Is it still in the steak?"
+      : pr.problem === "frozen" ? "hasn't changed for a while" : `aiming for ${pr.target_text}`;
     // Progress from fridge-cold (5 °C) to the target.
     const frac = pr.target_c > 5 ? (pr.celsius - 5) / (pr.target_c - 5) : 0;
     $("probe-fill").style.width = `${Math.round(Math.min(1, Math.max(0, frac)) * 100)}%`;
@@ -598,18 +616,20 @@ function render() {
 }
 
 function renderClock() {
-  if (!S) return;
-  const st = S, el = $("clock");
-  if (!["cooking", "resting", "paused"].includes(st.status)) return;
+  if (!isRunning()) return;
+  const st = S, el = $("clock"), paused = st.status === "paused";
   let text, cls = "clock";
   if (st.waiting_for_probe) {
     text = st.probe.text || "–"; cls += " probe";
-    $("instruction").textContent = `Time's up, but it isn't there yet. Waiting for the probe to reach ${st.probe.target_text}.`;
+    $("instruction").textContent = paused ? `Time was up and the timer was waiting for the probe to reach ${st.probe.target_text}. Press Resume to carry on.`
+      : st.probe.problem ? "Time's up, but the probe can't be relied on. Check the steak yourself and press Next step when it's done."
+      : `Time's up, but it isn't there yet. Waiting for the probe to reach ${st.probe.target_text}.`;
   } else {
-    const rem = st.status === "paused" ? st.remaining : Math.max(0, st.step_ends_at - now());
+    const rem = paused ? st.remaining : Math.max(0, st.step_ends_at - now());
     text = fmtClock(rem);
-    if (st.status === "paused") cls += " paused"; else if (rem <= 10) cls += " soon";
+    if (rem <= 10 && !paused) cls += " soon";
   }
+  if (paused) cls += " paused";
   el.className = cls;
   if (el.dataset.text !== text) {
     el.dataset.text = text;
@@ -618,27 +638,49 @@ function renderClock() {
 }
 
 /* ---------------- alerts, sound, wake lock ---------------- */
+const BEEP_EVERY = 4000, BEEP_FOR = 5 * 60;  // ms, s
 function handleAlert() {
-  const a = S.alert;
-  if (lastSeq === null) { lastSeq = a.seq; return; }
-  if (a.seq === lastSeq) return;
-  lastSeq = a.seq;
-  if (!a.message || (a.at && now() - a.at > 120)) return;
-  $("alert-text").textContent = a.message;
-  $("alert").hidden = false;
-  clearTimeout(handleAlert.t); handleAlert.t = setTimeout(() => ($("alert").hidden = true), 12000);
-  chime(a.event);
-  if (navigator.vibrate) navigator.vibrate(a.event === "steak_timer_finished" ? [400, 150, 400, 150, 400] : [250, 120, 250]);
+  // The number restarts when the app does, so the time is part of what makes an alert new.
+  const a = S.alert, id = `${a.seq}@${a.at}`;
+  if (id !== lastAlert) {
+    const first = lastAlert === null;
+    lastAlert = id;
+    hideAlert();
+    // On a page that's only just opened, show what's still waiting for an answer but nothing older.
+    if (a.message && now() - a.at < 120 && !(first && a.acked)) {
+      $("alert-text").textContent = a.message;
+      $("alert").hidden = false;
+      sound(a.event);
+      if (a.acked) handleAlert.t = setTimeout(hideAlert, 12000);
+      else handleAlert.beep = setInterval(() => { if (now() - a.at > BEEP_FOR) hideAlert(); else sound(a.event); }, BEEP_EVERY);
+    }
+  } else if (S.status === "ready" || (a.acked && handleAlert.beep)) hideAlert();  // stopped, or answered on another device
+}
+function hideAlert() {
+  $("alert").hidden = true;
+  clearTimeout(handleAlert.t); clearInterval(handleAlert.beep);
+  handleAlert.t = handleAlert.beep = null;
+}
+function sound(event) {
+  chime(event);
+  if (navigator.vibrate) navigator.vibrate(event === "steak_timer_finished" ? [400, 150, 400, 150, 400] : [250, 120, 250]);
 }
 function unlockAudio() {
-  if (audio || !soundOn) return;
-  try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
+  if (!soundOn) return;
+  try {
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      audio.addEventListener("statechange", updateSoundButton);
+    }
+    // Phones start it asleep, and put it back to sleep after a call or a locked screen.
+    if (audio.state !== "running") audio.resume().catch(() => {});
+  } catch (e) { audio = null; }
   updateSoundButton();
 }
 function chime(event) {
   if (!soundOn || !audio) return;
-  if (audio.state === "suspended") audio.resume();
-  const notes = event === "steak_timer_finished" ? [660, 880, 1100, 1320] : event === "steak_timer_probe_wait" ? [440, 440] : [988, 988, 988];
+  if (audio.state !== "running") audio.resume().catch(() => {});
+  const notes = event === "steak_timer_finished" ? [660, 880, 1100, 1320] : event.startsWith("steak_timer_probe") ? [440, 440] : [988, 988, 988];
   const t0 = audio.currentTime + 0.02;
   notes.forEach((f, i) => {
     const o = audio.createOscillator(), g = audio.createGain();
@@ -651,26 +693,39 @@ function chime(event) {
 function updateSoundButton() {
   const b = $("sound");
   b.setAttribute("aria-pressed", String(soundOn));
-  b.textContent = !soundOn ? "Sound off" : audio ? "Sound on" : "Tap for sound";
+  b.textContent = !soundOn ? "Sound off" : audio && audio.state === "running" ? "Sound on" : "Tap for sound";
 }
 async function keepAwake(on) {
-  if (!("wakeLock" in navigator)) return;
-  try {
-    if (on && !wakeLock && document.visibilityState === "visible") {
-      wakeLock = await navigator.wakeLock.request("screen");
-      wakeLock.addEventListener("release", () => (wakeLock = null));
-    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
-  } catch (e) { /* not allowed here; fine */ }
+  let kept = !!wakeLock;
+  if ("wakeLock" in navigator) {
+    try {
+      if (on && !wakeLock && document.visibilityState === "visible") {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => (wakeLock = null));
+        kept = true;
+      } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch (e) { kept = false; }
+  }
+  if (!on || document.visibilityState !== "visible") return;
+  $("awake-note").hidden = kept;
+  $("awake-note").textContent = "Your screen may lock while you cook. "
+    + (window.isSecureContext ? "This browser won't let the page keep it on, so turn off auto-lock for now." : "Browsers only let a page keep it on over https, so turn off auto-lock for now.");
 }
 
 /* ---------------- actions ---------------- */
 async function act(path, body) {
-  unlockAudio();
-  try { S = adopt(await api(path, body ?? {})); render(); }
-  catch (e) { toast(e.message); }
+  await sync(path, body ?? {});
 }
-$("btn-start").addEventListener("click", () => act("api/start", {}));
-$("btn-next").addEventListener("click", () => act("api/next"));
+$("btn-start").addEventListener("click", () => {
+  if (!S) return;
+  // Cook what's on the screen, even if the last change hasn't been sent yet.
+  clearTimeout(change.t);
+  const settings = { ...S.settings, thickness: pendingThick ?? S.settings.thickness };
+  act("api/start", settings).then(() => { if (isRunning()) pendingThick = null; });
+});
+// Say which step the tap was meant for: the timer may have just moved on by itself.
+$("btn-next").addEventListener("click", () => act("api/next", { step: S.step_index }));
+$("btn-back").addEventListener("click", () => act("api/back", { step: S.step_index }));
 $("btn-pause").addEventListener("click", () => act("api/pause"));
 $("btn-again").addEventListener("click", () => act("api/stop"));
 $("btn-stop").addEventListener("click", () => {
@@ -679,34 +734,39 @@ $("btn-stop").addEventListener("click", () => {
   b.textContent = "Tap again to stop"; b.classList.add("armed");
   stopArmed = setTimeout(() => { stopArmed = null; b.textContent = "Stop"; b.classList.remove("armed"); }, 3500);
 });
-$("alert-ok").addEventListener("click", () => ($("alert").hidden = true));
+$("alert-ok").addEventListener("click", () => { hideAlert(); if (!S.alert.acked) sync("api/ack", { seq: S.alert.seq }); });
 $("sound").addEventListener("click", () => {
-  if (soundOn && !audio) { unlockAudio(); chime("steak_timer_step"); return; }
+  if (soundOn && !(audio && audio.state === "running")) { unlockAudio(); chime("steak_timer_step"); return; }
   soundOn = !soundOn;
   try { localStorage.setItem("steak-sound", soundOn ? "on" : "off"); } catch (e) {}
   if (soundOn) unlockAudio();
   updateSoundButton();
 });
-document.addEventListener("pointerdown", unlockAudio, { once: true });
+// The sound button does its own thing, so it can tell "asleep" from "on".
+document.addEventListener("click", (e) => { if (!e.target.closest("#sound")) unlockAudio(); });
 
-/* ---------------- polling ---------------- */
-async function poll(once) {
-  clearTimeout(poll.t);
-  try {
-    S = adopt(await api("api/state"));
-    $("offline").hidden = true;
-    render();
-  } catch (e) {
-    $("offline").hidden = false;
+/* ---------------- talking to the timer ---------------- */
+let turn = 0;
+/** Every exchange goes through here. The newest one wins (a slow older answer can't undo a tap),
+ *  and whatever happens, the next check is always booked. Returns whether it worked. */
+async function sync(path, body) {
+  const mine = ++turn;
+  clearTimeout(sync.t);
+  let st = null;
+  try { st = await api(path, body); }
+  catch (e) {
+    if (body !== undefined) toast(e.refused ? e.message : "Can't reach the timer. Try again in a moment.");
+    if (mine === turn) $("offline").hidden = !!e.refused;
   }
-  if (once === true) return;
-  const running = S && ["cooking", "resting", "paused"].includes(S.status);
-  poll.t = setTimeout(poll, document.visibilityState === "visible" ? (running ? 1000 : 4000) : 10000);
+  if (mine !== turn) return !!st;
+  const wait = body !== undefined && !st ? 0 : document.visibilityState !== "visible" ? 10000 : isRunning() || (st && st.step_index != null) ? 1000 : 4000;
+  sync.t = setTimeout(poll, wait);
+  if (st) { $("offline").hidden = true; S = adopt(st); render(); }
+  return !!st;
 }
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") { poll(); if (S) keepAwake(["cooking", "resting", "paused"].includes(S.status)); }
-});
-setInterval(() => { if (S && ["cooking", "resting"].includes(S.status)) renderClock(); }, 250);
+function poll() { return sync("api/state"); }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && META) poll(); });
+setInterval(() => { if (isRunning() && S.status !== "paused") renderClock(); }, 250);
 setInterval(() => { if (S && S.status === "cooking") renderSteak(); }, 1000);
 
 (async function init() {

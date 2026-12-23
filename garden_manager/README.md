@@ -14,13 +14,12 @@ A Home Assistant app (formerly called an add-on) for planning and running a vege
 
 You need Home Assistant OS, because only it can run apps.
 
-1. Install the **Samba share** or **Terminal & SSH** app so you can copy files to Home Assistant.
-2. Copy the whole `garden_manager` folder into the local apps folder:
-   - Samba: the `local_apps` share. Older versions call it `addons`.
-   - SSH: `/addons/garden_manager`. If there is no `/addons` folder, look for `/local_apps`.
-3. In Home Assistant, go to **Settings > Apps**, open the app store, and choose **Check for updates** from the menu. On versions before 2026.2 this is **Settings > Add-ons**.
-4. Open **Garden Manager** under **Local apps** and select **Install**. The first build takes a few minutes.
-5. Select **Start**, then turn on **Show in sidebar**.
+1. In Home Assistant, go to **Settings > Apps** and select **Install app**. On versions before 2026.2, go to **Settings > Add-ons** and open the add-on store.
+2. Open the menu in the top right, select **Repositories** and add `https://github.com/JAC117/ha-addons`.
+3. Open **Garden Manager** in the store and select **Install**. If you don't see it, refresh the page. The first build takes a few minutes.
+4. Select **Start**, then turn on **Show in sidebar**.
+
+Did you install Garden Manager earlier by copying its folder? Then [your garden won't come along by itself](#if-you-installed-it-by-copying-the-folder).
 
 ### First steps
 
@@ -31,11 +30,21 @@ You need Home Assistant OS, because only it can run apps.
 
 ### Update
 
-1. Make a backup in Home Assistant. An older version can't open a garden that a newer one has used, so without a backup you can't go back.
-2. Copy the new `garden_manager` folder over the old one.
-3. Choose **Check for updates** in the app store again, open Garden Manager and select **Update**. Your garden is kept.
+New versions show up under **Settings > System > Updates**. Open the one for Garden Manager, make sure that **Keep backup of the last version** is on, and select **Update**. Your garden is kept. [CHANGELOG.md](CHANGELOG.md) lists what changed.
 
-[CHANGELOG.md](CHANGELOG.md) lists what changed. If you edit the files yourself, raise `version` in `config.yaml` so that Home Assistant sees an update.
+You need that backup if you ever want to go back, because an older version can't open a garden that a newer one has used. **Update all** doesn't make one.
+
+### If you installed it by copying the folder
+
+To Home Assistant, the copied folder and this repository are two separate apps, each with a garden of its own. If you install Garden Manager from the repository, it starts with an empty garden, and there is no built-in way to move yours across.
+
+To keep your garden, stay with the copied version for now and update it like this:
+
+1. Make a backup in Home Assistant.
+2. Copy the new `garden_manager` folder from this repository over the old one:
+   - Samba: in the `local_apps` share. Older versions call it `addons`.
+   - SSH: in `/addons`. If there is no such folder, look for `/local_apps`.
+3. In the app store, choose **Check for updates** from the menu. Then open **Garden Manager** under **Local apps** and select **Update**.
 
 ## Options
 
@@ -108,9 +117,11 @@ Open <http://127.0.0.1:8099>. Without a `SUPERVISOR_TOKEN` it runs in demo mode 
 | `GARDEN_OPTIONS_PATH` | Read options from a different JSON file. |
 | `SUPERVISOR_TOKEN` and `HA_API_URL` | Connect to a real Home Assistant with a long-lived access token, for example `HA_API_URL=http://homeassistant.local:8123/api`. |
 
-To run the tests, from the repository root:
+To run the tests, from the top folder of this repository:
 
 ```bash
 pip install -r garden_manager/requirements.txt pytest
-pytest tests
+pytest garden_manager/tests
 ```
+
+When you change the app, raise the version in `config.yaml` and `app/main.py`, and describe it in `CHANGELOG.md`. Home Assistant only offers an update when the version goes up. A test checks that all three agree.
