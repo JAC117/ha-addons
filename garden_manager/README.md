@@ -3,7 +3,7 @@
 A Home Assistant app (formerly called an add-on) for planning and running a vegetable garden. It opens in the Home Assistant sidebar and stores everything on your own machine.
 
 - **Dashboard:** feeds that are due, zones that are watering, dry beds, hot days ahead, crops nearly ready to pick, what to plant this month, and one activity log.
-- **Beds:** a to-scale plan of each bed on a 10 cm grid. Click to place a plant or drag to plant a row. Good and poor neighbours are marked as you go, and so is planting the same family in the same spot too soon. Click an empty spot to see which crops fit there. You can plant one that needs more room too.
+- **Beds:** a to-scale plan of each bed on a 10 cm grid. Click to place a plant or drag to plant a row. To move a plant, drag it, or select it and choose **Move**. On a touch screen, hold it for a moment before you drag. Good and poor neighbours are marked as you go, and so is planting the same family in the same spot too soon. Click an empty spot to see which crops fit there. You can plant one that needs more room too.
 - **Watering:** link beds to `switch`, `valve` or `script` entities, water for a set time, log hand watering, show when a rain sensor says to skip, and see which beds are dry from soil moisture sensors.
 - **Feeding:** repeating schedules with dose rates and a dilution calculator.
 - **Harvest:** what you've picked, added up for each crop, bed and season.

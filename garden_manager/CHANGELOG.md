@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Plants can be moved on a touch screen. Select a plant, choose **Move**, then tap its new spot. Or hold the plant for a moment and drag it. Before, only a mouse or a keyboard could move plants.
+- A message after each move lets you undo it.
+- Where plants overlap, you now select the one whose middle is closest to your finger or pointer. Before, it was the one that was drawn last.
+- The plan no longer shifts while you aim at a spot.
+
 ## 1.1.2
 
 - You can plant a crop in a spot that is too small for it. When you select an empty spot, such crops are now listed under **Not enough room**, with the distance they need. Before, they were left out, and you had to choose the crop first.
