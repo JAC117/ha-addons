@@ -7,12 +7,14 @@ only ever come from the constants in this module, never from a request.
 
 from __future__ import annotations
 
+import calendar
 import json
 import logging
+import math
 import os
 import re
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -166,16 +168,22 @@ MIGRATIONS: tuple[str, ...] = (
     CREATE INDEX idx_past_crops_bed ON past_crops(bed_id);
     """,
     "ALTER TABLE beds ADD COLUMN soil_entity TEXT; ALTER TABLE beds ADD COLUMN soil_limit REAL;",
+    """
+    -- bed, pot (round, as wide as it is long) or planter (a pot with corners)
+    ALTER TABLE beds ADD COLUMN kind TEXT NOT NULL DEFAULT 'bed';
+    ALTER TABLE crops ADD COLUMN is_tree INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE crops ADD COLUMN pot_cm INTEGER;  -- the narrowest pot in which it does well, if known
+    """,
 )
 
 CROP_MONTHS = ("sow_months", "transplant_months", "harvest_months")
 CROP_COLUMNS = (
     "name", "family", "spacing_cm", "days_to_maturity", "seedling_days", "harvest_days",
-    "sun", "water_needs", *CROP_MONTHS, "notes",
+    "sun", "water_needs", *CROP_MONTHS, "notes", "is_tree", "pot_cm",
 )
 CROP_LINKS = {"companions": "companion", "antagonists": "antagonist"}
 BED_COLUMNS = (
-    "name", "width_cm", "length_cm", "orientation", "sun", "notes",
+    "name", "kind", "width_cm", "length_cm", "orientation", "sun", "notes",
     "water_entity", "water_minutes", "rain_entity", "rain_threshold", "soil_entity", "soil_limit",
 )
 PLANT_COLUMNS = ("bed_id", "crop_id", "x_cm", "y_cm", "method", "planted_on", "variety", "notes")
@@ -228,12 +236,16 @@ def load_crop_file(zone: str = DEFAULT_ZONE) -> dict[str, Any]:
     if filename is None:
         log.warning("Unknown climate_zone %r, using %s", zone, DEFAULT_ZONE)
         filename = CROP_FILES[DEFAULT_ZONE]
-    return json.loads((APP_DIR / filename).read_text(encoding="utf-8"))
+    data = json.loads((APP_DIR / filename).read_text(encoding="utf-8"))
+    for crop in data["crops"]:
+        crop.setdefault("is_tree", False)
+    return data
 
 
 class Database:
     def __init__(self, path: Path | str | None = None) -> None:
         self.path = Path(path) if path else default_db_path()
+        self.today: Callable[[], date] = date.today  # the garden replaces it with the day in its own time zone
 
     # ------------------------------------------------------------------ plumbing
 
@@ -480,12 +492,16 @@ class Database:
 
     def update_bed(self, bed_id: int, values: dict[str, Any]) -> dict[str, Any]:
         with self.connect() as conn:
-            bed = dict(self._get(conn, "beds", bed_id, "Bed")) | values
-            outside = conn.execute(
-                "SELECT COUNT(*) AS n FROM plants WHERE bed_id = ? AND archived_on IS NULL "
-                "AND (x_cm > ? OR y_cm > ?)",
-                (bed_id, bed["width_cm"], bed["length_cm"]),
-            ).fetchone()["n"]
+            before = dict(self._get(conn, "beds", bed_id, "Bed"))
+            bed = before | values
+            if "bed" not in (before["kind"], bed["kind"]):
+                # What stands in the middle of a pot stays there when it gets a bigger one.
+                across, down = ((bed[side] - before[side]) / 2 for side in ("width_cm", "length_cm"))
+                for table in ("plants", "past_crops"):
+                    conn.execute(f"UPDATE {table} SET x_cm = x_cm + ?, y_cm = y_cm + ? WHERE bed_id = ?",
+                                 (across, down, bed_id))
+            spots = conn.execute("SELECT x_cm, y_cm FROM plants WHERE bed_id = ? AND archived_on IS NULL", (bed_id,))
+            outside = sum(not _holds(bed, x, y) for x, y in spots.fetchall())
             if outside:
                 noun = "plant sits" if outside == 1 else "plants sit"
                 raise Conflict(f"{outside} {noun} outside the new size. Move or remove them first.")
@@ -506,6 +522,7 @@ class Database:
 
     _PLANT_SELECT = (
         "SELECT p.*, c.name AS crop_name, c.days_to_maturity, c.seedling_days, c.harvest_days, "
+        "c.is_tree, c.harvest_months, "
         "b.name AS bed_name FROM plants p JOIN crops c ON c.id = p.crop_id JOIN beds b ON b.id = p.bed_id "
     )
 
@@ -519,13 +536,14 @@ class Database:
             rows = conn.execute(
                 f"{self._PLANT_SELECT} WHERE {' AND '.join(where)} ORDER BY p.id", params
             ).fetchall()
-        return [_plant_dict(r) for r in rows]
+        today = self.today()
+        return [_plant_dict(r, today) for r in rows]
 
     def _plant(self, conn: sqlite3.Connection, plant_id: int) -> dict[str, Any]:
         row = conn.execute(f"{self._PLANT_SELECT} WHERE p.id = ?", (plant_id,)).fetchone()
         if row is None:
             raise NotFound("Plant not found.")
-        return _plant_dict(row)
+        return _plant_dict(row, self.today())
 
     def get_plant(self, plant_id: int) -> dict[str, Any]:
         with self.connect() as conn:
@@ -534,8 +552,8 @@ class Database:
     @staticmethod
     def _check_position(conn: sqlite3.Connection, bed: sqlite3.Row, x: float, y: float,
                         ignore_id: int = 0) -> None:
-        if not (0 <= x <= bed["width_cm"] and 0 <= y <= bed["length_cm"]):
-            raise Conflict("That position is outside the bed.")
+        if not _holds(bed, x, y):
+            raise Conflict(f"That position is outside the {'bed' if bed['kind'] == 'bed' else 'pot'}.")
         if conn.execute(
             "SELECT 1 FROM plants WHERE bed_id = ? AND archived_on IS NULL AND id != ? "
             "AND ABS(x_cm - ?) < 1 AND ABS(y_cm - ?) < 1",
@@ -631,7 +649,7 @@ class Database:
         with self.connect() as conn:
             plant = self._plant(conn, plant_id)
             if plant["archived_on"]:
-                raise Conflict("That plant has already been removed from the bed.")
+                raise Conflict("That plant has already been removed.")
             if harvest and plant["planted_on"] > today:
                 raise Conflict("That's before it was planted.")
             ids = self._same_planting(conn, plant, group)
@@ -723,7 +741,7 @@ class Database:
 
     def _check_feed_target(self, conn: sqlite3.Connection, feed: dict[str, Any]) -> None:
         if feed.get("bed_id") is None and feed.get("crop_id") is None:
-            raise Conflict("Choose a bed, a crop, or both.")
+            raise Conflict("Choose a bed or pot, a crop, or both.")
         if feed.get("bed_id") is not None:
             self._get(conn, "beds", feed["bed_id"], "Bed")
         if feed.get("crop_id") is not None:
@@ -893,6 +911,7 @@ def _crop_dict(row: sqlite3.Row) -> dict[str, Any]:
         crop[column] = json.loads(crop[column])
     crop["is_custom"] = bool(crop["is_custom"])
     crop["is_edited"] = bool(crop["is_edited"])
+    crop["is_tree"] = bool(crop["is_tree"])
     del crop["is_deleted"]
     return crop
 
@@ -902,17 +921,45 @@ def _planting_title(method: str, count: int, crop_name: str) -> str:
     return f"{verb} {count} × {crop_name}" if count > 1 else f"{verb} {crop_name}"
 
 
-def _plant_dict(row: sqlite3.Row) -> dict[str, Any]:
-    """Add the estimated harvest window to a plant row."""
+def _holds(bed: Any, x: float, y: float) -> bool:
+    """Whether a spot is inside a bed or pot."""
+    width, length = bed["width_cm"], bed["length_cm"]
+    if bed["kind"] == "pot":
+        return math.hypot(x - width / 2, y - length / 2) <= width / 2
+    return 0 <= x <= width and 0 <= y <= length
+
+
+def _tree_harvest(first: date, months: list[int], today: date) -> tuple[date, date]:
+    """The harvest of a tree that is on now, or else its next one. It bears from its first day on, every year."""
+    day = max(first, today)
+    if not months or len(months) == 12:
+        return first, day + timedelta(days=365)
+    begin = day.replace(day=1)
+    while begin.month not in months:
+        begin = _next_month(begin)
+    end = begin
+    while (following := _next_month(end)).month in months:
+        end = following
+    while (previous := (begin - timedelta(days=1)).replace(day=1)).month in months:
+        begin = previous
+    return max(begin, first), end.replace(day=calendar.monthrange(end.year, end.month)[1])
+
+
+def _next_month(day: date) -> date:
+    return (day.replace(day=1) + timedelta(days=32)).replace(day=1)
+
+
+def _plant_dict(row: sqlite3.Row, today: date) -> dict[str, Any]:
+    """Add the first harvest, and the estimated harvest window, to a plant row. A tree has a window every year."""
     plant = dict(row)
-    days = plant.pop("days_to_maturity")
+    days, months = plant.pop("days_to_maturity"), json.loads(plant.pop("harvest_months"))
     seedling_days, harvest_days = plant.pop("seedling_days"), plant.pop("harvest_days")
-    if plant["method"] == "seedling":
+    is_tree = bool(plant.pop("is_tree"))
+    if plant["method"] == "seedling" and not is_tree:
         days = max(7, days - seedling_days)
-    start = date.fromisoformat(plant["planted_on"]) + timedelta(days=days)
-    plant["harvest_from"] = start.isoformat()
-    plant["harvest_to"] = (start + timedelta(days=harvest_days)).isoformat()
-    return plant
+    first = date.fromisoformat(plant["planted_on"]) + timedelta(days=days)
+    start, end = _tree_harvest(first, months, today) if is_tree else (first, first + timedelta(days=harvest_days))
+    return plant | {"first_harvest": first.isoformat(), "harvest_from": start.isoformat(), "harvest_to": end.isoformat()}
 
 
 def _past_crop_dict(row: sqlite3.Row) -> dict[str, Any]:

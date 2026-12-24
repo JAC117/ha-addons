@@ -115,6 +115,69 @@ def test_spacing_is_advice_and_never_refuses_a_plant(client, bed):
     assert plant(client, pot, "pumpkin", spots=((10, 10), (20, 20))).status_code == 201, "wider than the bed itself"
 
 
+def test_pots_are_round_and_keep_their_plants_in_the_middle(client):
+    pot = client.post("/api/beds", json={"name": "Pot", "kind": "pot", "width_cm": 30, "length_cm": 99}).json()
+    assert (pot["kind"], pot["width_cm"], pot["length_cm"]) == ("pot", 30, 30), "as long as it is wide"
+    assert plant(client, pot, "lemon", spots=((15, 15),)).status_code == 201
+    outside = plant(client, pot, "basil", spots=((3, 3),))
+    assert outside.status_code == 409 and "outside the pot" in outside.json()["detail"], "in the corner of its square"
+    assert client.patch(f"/api/beds/{pot['id']}", json={"width_cm": 50}).json()["length_cm"] == 50
+    assert [(p["x_cm"], p["y_cm"]) for p in client.get("/api/plants").json()] == [(25, 25)], "repotted"
+    assert plant(client, pot, "basil", spots=((25, 5),)).status_code == 201
+    refused = client.patch(f"/api/beds/{pot['id']}", json={"width_cm": 30})
+    assert refused.status_code == 409 and "1 plant sits outside" in refused.json()["detail"]
+    assert [p["x_cm"] for p in client.get("/api/plants").json()] == [25, 25], "nothing moved"
+
+
+def test_sizes_of_beds_and_pots(client, bed):
+    assert bed["kind"] == "bed"
+    small = {"name": "Small", "width_cm": 15, "length_cm": 15}
+    assert client.post("/api/beds", json=small).status_code == 422
+    planter = client.post("/api/beds", json=small | {"kind": "planter", "length_cm": 60}).json()
+    assert (planter["width_cm"], planter["length_cm"]) == (15, 60)
+    assert plant(client, planter, "thyme", spots=((1, 1),)).status_code == 201, "a planter has corners"
+
+
+@pytest.mark.parametrize(("planted", "months", "today", "window"), [
+    ("2020-06-01", [6, 7, 8], "2026-07-10", ("2026-06-01", "2026-08-31")),  # on now
+    ("2020-06-01", [6, 7, 8], "2026-09-01", ("2027-06-01", "2027-08-31")),  # over, so the next one
+    ("2020-06-01", [1, 2, 11, 12], "2026-12-24", ("2026-11-01", "2027-02-28")),  # across the new year
+    ("2020-06-01", [1, 2, 11, 12], "2027-01-05", ("2026-11-01", "2027-02-28")),
+    ("2020-06-01", [1, 2, 6], "2027-03-01", ("2027-06-01", "2027-06-30")),  # two seasons a year
+    ("2026-12-01", [6, 7, 8], "2026-12-24", ("2030-06-01", "2030-08-31")),  # too young before that
+    ("2024-07-15", [6, 7, 8], "2026-12-24", ("2027-07-15", "2027-08-31")),  # its first fruit comes halfway a season
+    ("2020-06-01", list(range(1, 13)), "2026-12-24", ("2023-06-01", "2027-12-24")),  # all year
+])
+def test_a_tree_bears_every_year(make_client, monkeypatch, planted, months, today, window):
+    monkeypatch.setattr("app.main.Garden.today", lambda self: date.fromisoformat(today))
+    body = {"name": "Macadamia", "family": "Proteaceae", "spacing_cm": 400, "days_to_maturity": 1095, "sun": "Full Sun",
+            "water_needs": "Medium", "harvest_months": months, "is_tree": True, "pot_cm": 60}
+    with make_client() as client:
+        assert client.post("/api/crops", json=body | {"harvest_months": []}).status_code == 422
+        tree = client.post("/api/crops", json=body).json()
+        assert tree["is_tree"] and tree["pot_cm"] == 60
+        yard = client.post("/api/beds", json={"name": "Yard", "width_cm": 500, "length_cm": 500}).json()
+        found = plant(client, yard, tree["id"], planted_on=planted).json()[0]
+        assert (found["harvest_from"], found["harvest_to"]) == window
+
+
+def test_a_tree_stays_after_a_harvest(client, bed):
+    planted = (TODAY - timedelta(days=2000)).isoformat()
+    tree = plant(client, bed, "lemon", planted_on=planted).json()[0]
+    assert client.post(f"/api/plants/{tree['id']}/harvest", json={"quantity": 12}).status_code == 200
+    after, = client.get("/api/plants").json()
+    assert after["harvest_to"] >= TODAY.isoformat(), "never past its window"
+    assert not any(h["past"] for h in client.get("/api/dashboard").json()["harvest"])
+
+
+def test_supplied_trees(client):
+    trees = {c["id"]: c for c in client.get("/api/crops").json() if c["is_tree"]}
+    assert {"lemon", "lime", "orange", "mandarin", "fig", "apple", "peach", "olive"} <= trees.keys()
+    for tree in trees.values():
+        assert not tree["sow_months"] and tree["days_to_maturity"] >= 365 and tree["pot_cm"] >= 40
+    assert all(c["pot_cm"] for c in client.get("/api/crops").json())
+
+
 def test_planting_rules_and_harvest_window(client, bed):
     planted = (TODAY - timedelta(days=10)).isoformat()
     seedling = plant(client, bed, planted_on=planted).json()[0]

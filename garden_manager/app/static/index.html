@@ -13,7 +13,7 @@
   --bg: #fafafa; --card: #ffffff; --ink: #212121; --ink2: #616161; --line: #e0e0e0;
   --leaf: #2b6e46; --on-leaf: #ffffff; --water: #1b64be;
   --good: #1a7a33; --bad: #b3261e; --warn: #8a5300;
-  --soil: #efe7d8; --soil-ink: #33261b; --timber: #8a4b32; --timber-dark: #6b3724;
+  --soil: #efe7d8; --soil-ink: #33261b; --timber: #8a4b32; --timber-dark: #6b3724; --pot: #c4683f; --pot-dark: #96492a;
   --sow: #257de0; --transplant: #00b894; --harvest: #f47230;
   --f1: #257de0; --f2: #f47230; --f3: #00b894; --f4: #f2a600;
   --f5: #ee7fac; --f6: #008a17; --f7: #6a4ce2; --f8: #ec4647; --f0: #8b8f8c;
@@ -28,7 +28,7 @@
   --bg: #111111; --card: #1c1c1c; --ink: #e1e1e1; --ink2: #a8a8a8; --line: #363636;
   --leaf: #86cb9e; --on-leaf: #0b2614; --water: #84b9f3;
   --good: #6fce85; --bad: #ff9d94; --warn: #f3bf57;
-  --soil: #2a231d; --soil-ink: #f1e6d8; --timber: #6e3a27; --timber-dark: #4c2718;
+  --soil: #2a231d; --soil-ink: #f1e6d8; --timber: #6e3a27; --timber-dark: #4c2718; --pot: #a4522f; --pot-dark: #74371f;
   --sow: #338ced; --transplant: #00a888; --harvest: #e76624;
   --f1: #338ced; --f2: #e76624; --f3: #00a888; --f4: #d28e05;
   --f5: #e24d8b; --f6: #0aac23; --f7: #9887ef; --f8: #eb6263; --f0: #8f9691;
@@ -209,7 +209,7 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
 .log-foot { padding: 8px 16px 14px; }
 
 /* Bed plans */
-.yard { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 36px; }
+.yard + h2 { margin: 32px 0 14px; } .yard { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 36px; }
 .bed-tile { display: block; color: inherit; text-decoration: none; border-radius: 10px; min-width: 170px; }
 .bed-tile > svg { display: block; margin-bottom: 10px; }
 .bed-tile:hover h2 { color: var(--leaf); text-decoration: underline; text-underline-offset: 3px; }
@@ -229,6 +229,8 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
 .palette-pick { display: none; }
 .pairs .dot { margin-top: 4px; }
 .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--f); border: 1px solid color-mix(in srgb, var(--f) 65%, #000); }
+.dot.tree { border-radius: 3px; }
+:is(.crop-btn, .pick, .palette-item, .fits) { hyphens: auto; }
 .dot.core { background: radial-gradient(circle, var(--card) 28%, var(--f) 34%); }
 .stage { position: relative; }
 .plan-bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); min-height: 60px; }
@@ -263,12 +265,14 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; margin: 0; 
 /* Bed drawing */
 .d-timber { fill: var(--timber); stroke: var(--timber-dark); }
 .d-post { fill: var(--timber-dark); }
+.d-pot { fill: var(--pot); stroke: var(--pot-dark); }
 .d-soil { fill: var(--soil); }
 .d-grid { stroke: var(--soil-ink); stroke-opacity: .13; }
 .d-grid.major { stroke-opacity: .3; }
 .d-hatch, .d-past { stroke: var(--warn); } .d-past { opacity: .55; }
 .d-rule { stroke: var(--ink2); } .d-text { fill: var(--ink2); }
 .plant { cursor: grab; outline: none; } #plan.placing .plant { cursor: inherit; }
+.plant.tree .reach { pointer-events: none; fill-opacity: .1; } .plant.tree .leaf { fill-opacity: .55; stroke-opacity: .7; } .plant.tree.sel .reach { fill-opacity: .24; }
 .plant.away { opacity: .3; } .plant.held .reach { fill-opacity: .55; }
 .plant .reach { fill: var(--f); fill-opacity: .2; stroke: color-mix(in srgb, var(--f) 80%, var(--soil-ink)); }
 .plant .leaf { fill: var(--f); stroke: color-mix(in srgb, var(--f) 58%, #1a120b); stroke-linejoin: round; }
@@ -652,7 +656,9 @@ const LENGTHS = { cm: 1, m: 100, in: 2.54, ft: 30.48 };
 const unit = {
   short: cm => imperial() ? `${round(cm / 2.54, 0)} in` : `${round(cm)} cm`,
   long: cm => imperial() ? `${round(cm / 30.48)} ft` : `${(cm / 100).toFixed(cm % 10 ? 2 : 1)} m`,
-  size: bed => `${unit.long(bed.width_cm)} × ${unit.long(bed.length_cm)}`,
+  size: bed => bed.kind === 'pot' ? `${unit.short(bed.width_cm)} round pot` : bed.kind === 'planter' ? `${unit.short(bed.width_cm)} × ${unit.short(bed.length_cm)} pot`
+    : `${unit.long(bed.width_cm)} × ${unit.long(bed.length_cm)}`,
+  spread: crop => crop.is_tree ? unit.long(crop.spacing_cm) : unit.short(crop.spacing_cm),
   volume: litres => imperial() ? `${round(litres / 3.78541)} gal` : `${round(litres)} L`,
   weight: grams => imperial() ? (grams < 453.6 ? `${round(grams / 28.3495)} oz` : `${round(grams / 453.592)} lb`)
     : grams < 1000 ? `${round(grams, 0)} g` : `${round(grams / 1000, 2)} kg`,
@@ -669,6 +675,17 @@ const unit = {
 };
 const num = value => value === '' || value == null ? null : Number(value);
 
+/** Crops in the groups in which they are offered. */
+const cropGroups = (crops, first = 'Good to plant now') => [[first, c => inSeason(c) && !c.is_tree], ['Fruit trees to plant now', c => inSeason(c) && c.is_tree],
+  ['Out of season', c => !inSeason(c) && !c.is_tree], ['Fruit trees, out of season', c => !inSeason(c) && c.is_tree]]
+  .map(([title, test]) => [title, crops.filter(test)]).filter(([, list]) => list.length);
+const isPot = bed => bed.kind !== 'bed';
+const noun = bed => isPot(bed) ? 'pot' : 'bed';
+/** What to call the places things grow in. A garden without pots only has beds. */
+const places = (some = 'bed') => S.beds.some(isPot) ? { bed: 'bed or pot', beds: 'beds and pots' }[some] : some;
+/** A long time in the largest unit that makes sense, for trees. */
+const span = days => days < 60 ? plural(days, 'day') : days < 700 ? `${Math.round(days / 30.4)} months` : plural(Math.round(days / 365.25), 'year');
+
 const FAMILIES = {
   // Label, colour slot, leaves, leaf width, and a pale centre where a colour is shared.
   Brassicaceae: ['Cabbage family', 1, 7, .5], Cucurbitaceae: ['Cucumber family', 2, 5, .7],
@@ -677,6 +694,8 @@ const FAMILIES = {
   Fabaceae: ['Bean family', 7, 6, .48], Solanaceae: ['Tomato family', 8, 7, .36],
   Lamiaceae: ['Mint family', 6, 6, .44, true], Rosaceae: ['Rose family', 8, 5, .58, true],
   Poaceae: ['Grass family', 4, 6, .16, true], Convolvulaceae: ['Morning glory family', 2, 5, .6, true],
+  Rutaceae: ['Citrus family', 4, 11, .5], Moraceae: ['Fig family', 7, 9, .62], Lauraceae: ['Laurel family', 6, 12, .4], Anacardiaceae: ['Cashew family', 2, 12, .4],
+  Oleaceae: ['Olive family', 3, 13, .3], Lythraceae: ['Pomegranate family', 5, 12, .42],
 };
 const family = name => {
   const [label, slot, leaves, width, core] = FAMILIES[name] ?? [name, 0, 6, .45];
@@ -684,7 +703,8 @@ const family = name => {
 };
 /** Families as [name, label], by label. */
 const familyList = names => [...new Set(names)].map(name => [name, family(name).label]).sort((a, b) => a[1].localeCompare(b[1]));
-const familyDot = name => html`<span class="dot fam${family(name).slot}${family(name).core ? ' core' : ''}"></span>`;
+const familyDot = (name, tree) => html`<span class="dot fam${family(name).slot}${tree ? ' tree' : family(name).core ? ' core' : ''}"></span>`;
+const cropDot = crop => familyDot(crop.family, crop.is_tree);
 
 // ---------------------------------------------------------------- toasts and dialogs
 
@@ -833,6 +853,8 @@ async function wireCombos(root, domains, likely = {}) {
 // ---------------------------------------------------------------- drawing a bed
 
 const GRID = 10;
+const gridOf = bed => isPot(bed) ? 5 : GRID;
+const wallOf = (bed, thumb) => isPot(bed) ? 2 : thumb ? 4 : 5;
 const tapWord = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
 const rosettes = new Map();
 
@@ -852,12 +874,17 @@ function rosette(leaves, width) {
 
 const link = (a, b) => S.crop.get(a)?.good.has(b) ? 'good' : S.crop.get(a)?.poor.has(b) ? 'bad' : null;
 
+/** How much of its full size a plant has reached. One that isn't planted yet is a seedling. */
+const grown = plant => .38 + .5 * (plant.planted_on ? growth(plant) : 0);
+/** How far a plant keeps others away. Trees need all their room from each other, but a crop can stand beside a young one. */
+const claim = (plant, beside) => { const crop = S.crop.get(plant.crop_id); return crop.spacing_cm / 2 * (crop.is_tree && !beside.is_tree ? grown(plant) : 1); };
+
 /** Plants touching, overlapping or within one grid step of the given one. */
 function neighbours(plant, plants) {
-  const own = S.crop.get(plant.crop_id).spacing_cm / 2, found = [];
+  const crop = S.crop.get(plant.crop_id), found = [];
   for (const other of plants) {
     if (other.id === plant.id) continue;
-    const reach = own + S.crop.get(other.crop_id).spacing_cm / 2;
+    const reach = claim(plant, S.crop.get(other.crop_id)) + claim(other, crop);
     const distance = Math.hypot(plant.x_cm - other.x_cm, plant.y_cm - other.y_cm);
     if (distance - reach > GRID) continue;
     found.push({ plant: other, kind: link(plant.crop_id, other.crop_id), close: distance < reach * .9, distance, reach });
@@ -890,6 +917,15 @@ function grewHere(plant, day = plant.planted_on) {
     : e.spots.some(([x, y]) => Math.hypot(plant.x_cm - x, plant.y_cm - y) < (radius + e.spacing_cm / 2) * .9));
 }
 
+/** Whether a pot is too small for a crop. */
+const cramped = (crop, bed) => isPot(bed) && crop.pot_cm > Math.min(bed.width_cm, bed.length_cm);
+/** What speaks against growing a crop in this bed or pot at all. */
+const drawbacks = (crop, bed) => [
+  cramped(crop, bed) && `Needs a pot of ${unit.short(crop.pot_cm)} or wider`,
+  crop.is_tree && !isPot(bed) && Math.min(bed.width_cm, bed.length_cm) < crop.spacing_cm && `Grows about ${unit.long(crop.spacing_cm)} wide`,
+  crop.sun === 'Full Sun' ? bed.sun !== 'Full Sun' && 'Prefers full sun' : bed.sun === 'Full Shade' && 'Needs some sun',
+].filter(Boolean);
+
 /** What could go in this spot now, best first, with what speaks for it and against it. */
 function fitting(spot, plants, bed) {
   const found = [];
@@ -897,30 +933,36 @@ function fitting(spot, plants, bed) {
     const plant = { ...spot, id: 0, crop_id: crop.id }, near = neighbours(plant, plants), [before] = grewHere(plant, today());
     const [tight] = near.filter(n => n.close).sort((a, b) => a.distance / a.reach - b.distance / b.reach);
     const names = kind => [...new Set(near.filter(n => n.kind === kind).map(n => n.plant.crop_name))].join(', ');
-    found.push({ crop, tight: Boolean(tight), good: names('good'), against: [
+    found.push({ crop, tight: Boolean(tight) || cramped(crop, bed), good: names('good'), against: [
       tight && `${unit.short(tight.distance)} from ${tight.plant.crop_name}, needs ${unit.short(tight.reach)}`,
       names('bad') && `Keep away from ${names('bad')}`,
       before && `${before.crop_name} grew here until ${fmtDay(before.ended_on)}`,
-      crop.sun === 'Full Sun' ? bed.sun !== 'Full Sun' && 'Prefers full sun' : bed.sun === 'Full Shade' && 'Needs some sun',
+      ...drawbacks(crop, bed),
     ].filter(Boolean) });
   }
   const size = (a, b) => a.tight ? a.crop.spacing_cm - b.crop.spacing_cm : b.crop.spacing_cm - a.crop.spacing_cm;  // what nearly fits, or fills the spot best
   return found.sort((a, b) => a.tight - b.tight || a.against.length - b.against.length || Boolean(b.good) - Boolean(a.good) || size(a, b));
 }
-/** The widest crop that has room in a spot. */
-const roomAt = (spot, plants) => Math.min(...plants.map(p => 2 * (Math.hypot(p.x_cm - spot.x_cm, p.y_cm - spot.y_cm) / .9 - S.crop.get(p.crop_id).spacing_cm / 2)));
+/** The widest crop, other than a tree, that has room in a spot. */
+const roomAt = (spot, plants) => Math.min(...plants.map(p => 2 * (Math.hypot(p.x_cm - spot.x_cm, p.y_cm - spot.y_cm) / .9 - claim(p, { is_tree: false }))));
 
 function growth(plant) {
-  const total = daysBetween(plant.planted_on, plant.harvest_from);
+  const total = daysBetween(plant.planted_on, plant.first_harvest);
   return Math.max(0, Math.min(1, daysBetween(plant.planted_on, today()) / Math.max(1, total)));
 }
 
 const shortName = (name, room) => name.length <= room ? name : name.split(' ').at(-1).length <= room ? name.split(' ').at(-1) : null;
 
-function plantMarks(plant, scale, { near = [], selected, ghost, thumb } = {}) {
+/** How much room a plant takes on a plan, and how much of that its leaves fill. A pot keeps it small. */
+function extent(plant, bed, ghost) {
+  const crop = S.crop.get(plant.crop_id), narrow = Math.min(bed.width_cm, bed.length_cm);
+  const radius = Math.min(crop.spacing_cm / 2, isPot(bed) ? narrow / 2 : Infinity), leaf = radius * (ghost ? .5 : grown(plant));
+  return { radius, leaf: crop.is_tree ? Math.min(leaf, narrow * .4) : leaf };
+}
+
+function plantMarks(plant, scale, bed, { near = [], selected, ghost, thumb } = {}) {
   const crop = S.crop.get(plant.crop_id), kin = family(crop.family), px = 1 / scale;
-  const radius = crop.spacing_cm / 2, status = verdict(near);
-  const leaf = radius * (ghost ? .5 : .38 + .5 * growth(plant)), wide = radius * scale;
+  const { radius, leaf } = extent(plant, bed, ghost), status = verdict(near), wide = (crop.is_tree ? leaf : radius) * scale;
   const label = shortName(crop.name, Math.floor(wide * 2 / 7.2)) ?? (wide > 9 ? crop.name.slice(0, 2) : null);
   const kinds = [near.some(n => n.kind === 'bad') && 'bad', near.some(n => n.kind === 'good') && 'good'].filter(Boolean);
   const size = Math.max(5.5, Math.min(9, wide * .42)) * px;
@@ -928,27 +970,34 @@ function plantMarks(plant, scale, { near = [], selected, ghost, thumb } = {}) {
     ${selected && html`<circle class="halo" r="${radius + 4 * px}" stroke-width="${2 * px}"/>`}
     ${rosette(kin.leaves, kin.width).map(ring => html`<path class="leaf" d="${ring}" transform="scale(${leaf})" stroke-width="${Math.min(1.1 * px, leaf * .09) / leaf}"/>`)}
     ${kin.core && html`<circle class="heart" r="${leaf * .26}"/>`}
-    ${!thumb && html`<circle r="${Math.max(radius, 14 * px)}" fill="transparent"/>`}
-    ${!thumb && label && html`<text class="name" text-anchor="middle" y="${wide > 24 ? radius * .62 + 4 * px : 4 * px}" font-size="${(wide > 24 ? 12.5 : 11) * px}" stroke-width="${3.5 * px}">${label}</text>`}
-    ${!thumb && kinds.map((kind, i) => html`<g class="badge ${kind}" transform="translate(${radius * .72 - i * size * 2.1} ${-radius * .72})">
+    ${!thumb && html`<circle r="${Math.max(crop.is_tree ? leaf : radius, 14 * px)}" fill="transparent"/>`}
+    ${!thumb && label && html`<text class="name" text-anchor="middle" y="${wide > 24 ? wide * px * .62 + 4 * px : 4 * px}" font-size="${(wide > 24 ? 12.5 : 11) * px}" stroke-width="${3.5 * px}">${label}</text>`}
+    ${!thumb && kinds.map((kind, i) => html`<g class="badge ${kind}" transform="translate(${wide * px * .72 - i * size * 2.1} ${-wide * px * .72})">
       <circle r="${size}" stroke="var(--soil)" stroke-width="${1.5 * px}"/>
       <path stroke-width="${size * .3}" d="${kind === 'bad' ? `M0 ${-size * .5}V${size * .08}M0 ${size * .5}V${size * .52}` : `M${-size * .45} 0L${-size * .1} ${size * .35}L${size * .48} ${-size * .35}`}"/></g>`)}`;
 }
 
-function plantLabel(plant, near) {
+/** Where something stands, in words. */
+const spotName = (bed, { x_cm: x, y_cm: y }) => isPot(bed) && Math.hypot(x - bed.width_cm / 2, y - bed.length_cm / 2) < 1 ? 'in the middle'
+  : `${unit.short(x)} across, ${unit.short(y)} down`;
+
+function plantLabel(plant, near, bed) {
   const names = kind => [...new Set(near.filter(n => n.kind === kind).map(n => n.plant.crop_name))].join(', ');
-  return [`${plant.crop_name}, ${unit.short(plant.x_cm)} across, ${unit.short(plant.y_cm)} down.`,
+  return [`${plant.crop_name}, ${spotName(bed, plant)}.`,
     names('bad') && `Poor neighbour: ${names('bad')}.`, names('good') && `Good next to ${names('good')}.`,
     near.some(n => n.close) && 'Too close to another plant.'].filter(Boolean).join(' ');
 }
 
 /** Draw a bed to scale. One SVG unit is one centimetre. */
 function drawBed(bed, plants, scale, { thumb, selected, past = [] } = {}) {
-  const px = 1 / scale, W = bed.width_cm, L = bed.length_cm;
-  const wall = thumb ? 4 : 5, left = thumb ? wall : wall + 56 * px, top = thumb ? wall : wall + 24 * px, end = wall + (thumb ? 0 : 6 * px);
+  const px = 1 / scale, W = bed.width_cm, L = bed.length_cm, pot = isPot(bed), round = bed.kind === 'pot', plain = thumb || round;
+  const wall = wallOf(bed, thumb), left = plain ? wall + px : wall + 56 * px, top = plain ? wall + px : wall + 24 * px, end = wall + (plain ? px : 6 * px);
   const width = W + left + end, height = L + top + end;
-  const lines = (size, step, vertical) => Array.from({ length: Math.ceil(size / step) - 1 }, (_, i) => (i + 1) * step)
-    .map(at => html`<line class="d-grid${at % 50 === 0 ? ' major' : ''}" stroke-width="${px}" x1="${vertical ? at : 0}" x2="${vertical ? at : W}" y1="${vertical ? 0 : at}" y2="${vertical ? L : at}"/>`);
+  const soil = round ? html`<circle cx="${W / 2}" cy="${L / 2}" r="${W / 2}"/>` : html`<rect width="${W}" height="${L}"/>`;
+  // In a pot the grid is counted from the middle.
+  const lines = (size, step, vertical) => (pot ? Array.from({ length: 2 * Math.ceil(size / 2 / step) - 1 }, (_, i) => size / 2 + (i + 1 - Math.ceil(size / 2 / step)) * step)
+    : Array.from({ length: Math.ceil(size / step) - 1 }, (_, i) => (i + 1) * step))
+    .map(at => html`<line class="d-grid${!pot && at % 50 === 0 ? ' major' : ''}" stroke-width="${px}" x1="${vertical ? at : 0}" x2="${vertical ? at : W}" y1="${vertical ? 0 : at}" y2="${vertical ? L : at}"/>`);
   const ruler = (size, vertical) => {
     const step = imperial() ? 30.48 : GRID, every = imperial() ? 1 : [2, 5, 10, 20].find(n => n * GRID * scale >= 46) ?? 50;
     return Array.from({ length: Math.floor(size / step + 1e-6) + 1 }, (_, i) => {
@@ -961,20 +1010,20 @@ function drawBed(bed, plants, scale, { thumb, selected, past = [] } = {}) {
   const chosen = plants.find(p => p.id === selected);
   return html`<svg width="${width * scale}" height="${height * scale}" viewBox="${-left} ${-top} ${width} ${height}"
       ${thumb ? html`aria-hidden="true"` : html`role="group" aria-label="${bed.name} plan, ${unit.size(bed)}"`}>
-    <rect class="d-timber" x="${-wall}" y="${-wall}" width="${W + wall * 2}" height="${L + wall * 2}" rx="1.5" stroke-width="${px}"/>
-    ${[[-wall, -wall], [W, -wall], [-wall, L], [W, L]].map(([x, y]) => html`<rect class="d-post" x="${x}" y="${y}" width="${wall}" height="${wall}" rx="1"/>`)}
-    <rect class="d-soil" width="${W}" height="${L}"/>
-    ${!thumb && html`${lines(W, GRID, true)}${lines(L, GRID, false)}${ruler(W, false)}${ruler(L, true)}`}
-    ${past.length > 0 && html`<clipPath id="in-bed"><rect width="${W}" height="${L}"/></clipPath>
-      <pattern id="hatch" width="${8 * px}" height="${8 * px}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="d-hatch" y2="${8 * px}" stroke-width="${5 * px}"/></pattern>
-      <g class="d-past" fill="url(#hatch)" stroke-width="${1.5 * px}" clip-path="url(#in-bed)">${past.map(e => e.area ? html`<rect x="${e.area.x_cm}" y="${e.area.y_cm}" width="${e.area.width_cm}" height="${e.area.length_cm}"/>`
+    ${round ? html`<circle class="d-pot" cx="${W / 2}" cy="${L / 2}" r="${W / 2 + wall}" stroke-width="${px}"/>`
+      : html`<rect class="${pot ? 'd-pot' : 'd-timber'}" x="${-wall}" y="${-wall}" width="${W + wall * 2}" height="${L + wall * 2}" rx="1.5" stroke-width="${px}"/>`}
+    ${!pot && [[-wall, -wall], [W, -wall], [-wall, L], [W, L]].map(([x, y]) => html`<rect class="d-post" x="${x}" y="${y}" width="${wall}" height="${wall}" rx="1"/>`)}
+    <clipPath id="soil-${thumb ? bed.id : 'plan'}">${soil}</clipPath>
+    <g class="d-soil">${soil}</g>
+    ${!thumb && html`<g clip-path="url(#soil-plan)">${lines(W, gridOf(bed), true)}${lines(L, gridOf(bed), false)}</g>${!round && html`${ruler(W, false)}${ruler(L, true)}`}`}
+    ${past.length > 0 && html`<pattern id="hatch" width="${8 * px}" height="${8 * px}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="d-hatch" y2="${8 * px}" stroke-width="${5 * px}"/></pattern>
+      <g class="d-past" fill="url(#hatch)" stroke-width="${1.5 * px}" clip-path="url(#soil-plan)">${past.map(e => e.area ? html`<rect x="${e.area.x_cm}" y="${e.area.y_cm}" width="${e.area.width_cm}" height="${e.area.length_cm}"/>`
         : e.spots.map(([x, y]) => html`<circle cx="${x}" cy="${y}" r="${Math.max(e.spacing_cm, GRID) / 2}"/>`))}</g>`}
     ${chosen && ties(chosen, neighbours(chosen, plants), px)}
-    ${thumb && html`<clipPath id="soil-${bed.id}"><rect width="${W}" height="${L}"/></clipPath>`}
     <g${thumb && html` clip-path="url(#soil-${bed.id})"`}>${plants.map(p => {
       const near = thumb ? [] : neighbours(p, plants);
-      return html`<g id="plant-${thumb ? 't' : ''}${p.id}" class="plant fam${family(S.crop.get(p.crop_id).family).slot}${near.length && verdict(near) ? ` is-${verdict(near)}` : ''}${p.id === selected ? ' sel' : ''}"
-        transform="translate(${p.x_cm} ${p.y_cm})" ${!thumb && html`data-plant="${p.id}" tabindex="0" role="button" aria-label="${plantLabel(p, near)}"`}>${plantMarks(p, scale, { near, thumb, selected: p.id === selected })}</g>`;
+      return html`<g id="plant-${thumb ? 't' : ''}${p.id}" class="plant${S.crop.get(p.crop_id).is_tree ? ' tree' : ''} fam${family(S.crop.get(p.crop_id).family).slot}${near.length && verdict(near) ? ` is-${verdict(near)}` : ''}${p.id === selected ? ' sel' : ''}"
+        transform="translate(${p.x_cm} ${p.y_cm})" ${!thumb && html`data-plant="${p.id}" tabindex="0" role="button" aria-label="${plantLabel(p, near, bed)}"`}>${plantMarks(p, scale, bed, { near, thumb, selected: p.id === selected })}</g>`;
     })}</g>
     ${!thumb && html`<g id="ghosts"></g>`}
   </svg>`;
@@ -1003,7 +1052,7 @@ const Plan = {
   turn: 0,  // counts changes to the plants, so that an older list isn't put over them
 
   get plants() { return S.plants.filter(p => p.bed_id === this.bed?.id); },
-  get step() { return Math.ceil(S.crop.get(this.tool).spacing_cm / GRID) * GRID; },
+  get step() { const grid = gridOf(this.bed); return Math.ceil(S.crop.get(this.tool).spacing_cm / grid) * grid; },
   get day() { return this.date ?? today(); },
   get mover() { return this.moving ? this.plants.find(p => p.id === this.selected) : null; },
 
@@ -1013,17 +1062,34 @@ const Plan = {
     this.bed = bed;
     this.moving = false;
   },
-  snap(value, size) { return Math.max(GRID, Math.min(Math.floor((size - 1) / GRID) * GRID, Math.round(value / GRID) * GRID)); },
+  /** The spot closest to a point. In a pot they are counted from the middle, where most plants go. */
+  snap(x, y) {
+    const { bed } = this, sizes = [bed.width_cm, bed.length_cm], grid = gridOf(bed);
+    if (!isPot(bed)) {
+      const [x_cm, y_cm] = [x, y].map((v, i) => Math.max(grid, Math.min(Math.floor((sizes[i] - 1) / grid) * grid, Math.round(v / grid) * grid)));
+      return { x_cm, y_cm };
+    }
+    const off = [x - sizes[0] / 2, y - sizes[1] / 2], most = sizes.map(size => size / 2 - 2), far = Math.hypot(...off);
+    const near = bed.kind === 'pot' ? off.map(v => far > most[0] ? v * most[0] / far : v) : off.map((v, i) => Math.max(-most[i], Math.min(most[i], v)));
+    const spot = way => near.map(v => way(v / grid) * grid), fits = ([a, b]) => bed.kind === 'pot' ? Math.hypot(a, b) <= most[0] : Math.abs(a) <= most[0] && Math.abs(b) <= most[1];
+    const [a, b] = fits(spot(Math.round)) ? spot(Math.round) : spot(Math.trunc);
+    return { x_cm: sizes[0] / 2 + a, y_cm: sizes[1] / 2 + b };
+  },
+  /** Whether a point is in the bed or pot, or right beside it. */
+  inside({ x, y }) {
+    const { width_cm: W, length_cm: L } = this.bed, edge = isPot(this.bed) ? 2 : 8;
+    return this.bed.kind === 'pot' ? Math.hypot(x - W / 2, y - W / 2) <= W / 2 + edge : x >= -edge && y >= -edge && x <= W + edge && y <= L + edge;
+  },
   point(event) {
     const svg = $('#plan svg'), at = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
-    const inside = at.x >= -8 && at.y >= -8 && at.x <= this.bed.width_cm + 8 && at.y <= this.bed.length_cm + 8;
-    return { raw: at, inside, x_cm: this.snap(at.x, this.bed.width_cm), y_cm: this.snap(at.y, this.bed.length_cm) };
+    return { raw: at, inside: this.inside(at), ...this.snap(at.x, at.y) };
   },
   at(spot, except) { return this.plants.find(p => p.id !== except && Math.abs(p.x_cm - spot.x_cm) < 1 && Math.abs(p.y_cm - spot.y_cm) < 1); },
   /** The plant at a point. Where several overlap, the one with its middle closest to it. */
   under({ x, y }) {
     const off = p => Math.hypot(p.x_cm - x, p.y_cm - y);
-    return this.plants.filter(p => off(p) <= Math.max(S.crop.get(p.crop_id).spacing_cm / 2, 14 / this.scale)).sort((a, b) => off(a) - off(b))[0];
+    const size = p => { const { radius, leaf } = extent(p, this.bed); return S.crop.get(p.crop_id).is_tree ? leaf : radius; };
+    return this.plants.filter(p => off(p) <= Math.max(size(p), 14 / this.scale)).sort((a, b) => off(a) - off(b))[0];
   },
   taken(spot, except) { return Boolean(this.at(spot, except)); },
   select(id) { this.selected = id; this.spot = null; this.moving = false; this.draw(); },
@@ -1059,14 +1125,14 @@ const Plan = {
     return Array.from({ length: count }, (_, i) => {
       const along = Math.sign(run) * i * this.step;
       return { x_cm: from.x_cm + (across ? along : 0), y_cm: from.y_cm + (across ? 0 : along) };
-    }).filter(spot => !this.taken(spot));
+    }).filter(spot => !this.taken(spot) && this.inside({ x: spot.x_cm, y: spot.y_cm }));
   },
 
   draw() {
     const box = $('#plan');
     if (!box || !this.bed) return;
-    const room = Math.max(220, box.clientWidth - 16 - 66), tall = Math.max(320, Math.min(innerHeight * .7, 760));
-    this.scale = Math.max(.35, Math.min(room / (this.bed.width_cm + 10), tall / (this.bed.length_cm + 10), 5));
+    const room = Math.max(220, box.clientWidth - 16 - 66), tall = Math.max(320, Math.min(innerHeight * .7, 760)), walls = 2 * wallOf(this.bed);
+    this.scale = Math.max(.35, Math.min(room / (this.bed.width_cm + walls), tall / (this.bed.length_cm + walls), isPot(this.bed) ? 12 : 5));
     const { mover } = this, crop = this.tool ?? mover?.crop_id;
     const past = crop ? tooSoon(S.crop.get(crop).family, mover?.planted_on ?? this.day) : this.earlier().find(line => line.key === this.shown)?.entries;
     paint(box, drawBed(this.bed, this.plants, this.scale, { selected: this.selected, past }));
@@ -1088,8 +1154,8 @@ const Plan = {
     const bar = $('.plan-bar'), aiming = drag || this.row || this.hover;
     if (!aiming) bar.style.height = ''; else bar.style.height ||= `${bar.offsetHeight}px`;
     let message = '';
-    const show = (plant, near) => html`<g class="ghost">${ties(plant, near, 1 / this.scale)}<g class="plant fam${family(S.crop.get(plant.crop_id).family).slot}${verdict(near) && ` is-${verdict(near)}`}"
-      transform="translate(${plant.x_cm} ${plant.y_cm})">${plantMarks(plant, this.scale, { near, ghost: true })}</g></g>`;
+    const show = (plant, near) => html`<g class="ghost">${ties(plant, near, 1 / this.scale)}<g class="plant${S.crop.get(plant.crop_id).is_tree ? ' tree' : ''} fam${family(S.crop.get(plant.crop_id).family).slot}${verdict(near) && ` is-${verdict(near)}`}"
+      transform="translate(${plant.x_cm} ${plant.y_cm})">${plantMarks(plant, this.scale, this.bed, { near, ghost: true })}</g></g>`;
     if (this.tool) {
       const spots = this.spots(), near = [], before = [];
       layer.innerHTML = put(spots.map(spot => {
@@ -1131,10 +1197,10 @@ const Plan = {
     const touch = tapWord === 'Tap', { mover } = this;
     if (mover) return html`${tapWord} the new spot for ${mover.crop_name}, or ${touch ? 'drag it there' : 'use the arrow keys'}.`;
     if (!this.tool) return this.plants.length ? `${touch ? 'Tap a plant for details, or hold it and drag to move it.' : 'Select a plant for details or drag it to move.'} ${tapWord} an empty spot to see what fits there.`
-      : `Choose a crop, then ${tapWord.toLowerCase()} the bed to plant it. Or ${tapWord.toLowerCase()} a spot first to see what fits there.`;
+      : `Choose a crop, then ${tapWord.toLowerCase()} the ${noun(this.bed)} to plant it. Or ${tapWord.toLowerCase()} a spot first to see what fits there.`;
     const crop = S.crop.get(this.tool);
     const [last] = tooSoon(crop.family, this.day);
-    return html`${tapWord} to plant ${crop.name}, ${unit.short(crop.spacing_cm)} apart. Drag to plant a row.
+    return html`${tapWord} to plant ${crop.name}, ${unit.spread(crop)} apart.${!crop.is_tree && ' Drag to plant a row.'}
       ${last && html` <span class="close">The same family grew in the shaded part until ${fmtDay(last.ended_on)}.</span>`}`;
   },
 
@@ -1167,23 +1233,25 @@ const Plan = {
   },
 
   fits() {
-    const { spot } = this, found = fitting(spot, this.plants, this.bed), all = found.filter(f => !f.tight), tight = found.filter(f => f.tight);
+    const { spot, bed } = this, found = fitting(spot, this.plants, bed), crops = found.filter(f => !f.crop.is_tree), trees = found.filter(f => f.crop.is_tree);
+    const all = crops.filter(f => !f.tight), tight = crops.filter(f => f.tight);
     const list = this.allFits ? all : all.slice(0, 8), room = roomAt(spot, this.plants);
     const row = ({ crop, good, against }) => {
       const seed = bestStart(crop) === 'seed';
-      return html`<li data-fit="${crop.id}">${familyDot(crop.family)}<span><button type="button" class="name" data-act="crop" data-id="${crop.id}">${crop.name}</button>
-        <small class="muted">${seed ? 'Seed' : 'Seedling'}, ${unit.short(crop.spacing_cm)} apart</small>${good && html`<small class="good">Good next to ${good}</small>`}${against.map(text => html`<small class="close">${text}</small>`)}</span>
+      return html`<li data-fit="${crop.id}">${cropDot(crop)}<span><button type="button" class="name" data-act="crop" data-id="${crop.id}">${crop.name}</button>
+        <small class="muted">${crop.is_tree ? 'Young tree' : seed ? 'Seed' : 'Seedling'}, ${unit.spread(crop)} apart</small>${good && html`<small class="good">Good next to ${good}</small>`}${against.map(text => html`<small class="close">${text}</small>`)}</span>
         <button type="button" class="btn" data-act="plant-here" data-id="${crop.id}" aria-label="${seed ? 'Sow' : 'Plant'} ${crop.name} here">${seed ? 'Sow' : 'Plant'}</button></li>`;
     };
     const group = (title, items) => items.length > 0 && html`${title && html`<h3 style="margin-top:12px;color:var(--ink2)">${title}</h3>`}<ul class="fits checks">${items.map(row)}</ul>`;
     const good = list.filter(f => !f.against.length), rest = list.filter(f => f.against.length);
     return html`<div class="pane"><div class="split"><h2>What fits here</h2><button class="icon-btn" data-act="close-fits" aria-label="Close suggestions">${icon('close')}</button></div>
-      <p class="muted small">${unit.short(spot.x_cm)} across, ${unit.short(spot.y_cm)} down. ${room > 150 ? 'Plenty of room.' : room >= Math.min(...S.crops.map(c => c.spacing_cm)) ? `Room for crops up to ${unit.short(Math.floor(room))} wide.` : 'No room left.'}</p>
+      <p class="muted small">${spotName(bed, spot).replace(/^./, c => c.toUpperCase())}. ${isPot(bed) && !this.plants.length ? 'This pot is empty.' : room > 150 ? 'Plenty of room.' : room >= Math.min(...S.crops.map(c => c.spacing_cm)) ? `Room for crops up to ${unit.short(Math.floor(room))} wide.` : 'No room left.'}</p>
       ${group('', good)}${group('With a catch', rest)}
       ${list.length < all.length && html`<button type="button" class="btn quiet" data-act="all-fits">Show all ${all.length}</button>`}
       ${!found.length && html`<p style="margin-top:10px">Nothing suits ${MONTHS[month() - 1]}. You can still choose any crop from the list.</p>`}
       ${tight.length > 0 && html`<details class="tight"${attr(!all.length, 'open')}><summary>Not enough room (${tight.length})</summary>
-        <p class="muted small">You can plant these all the same, but they will be crowded.</p>${group('', tight)}</details>`}</div>`;
+        <p class="muted small">You can plant these all the same, but they will be crowded.</p>${group('', tight)}</details>`}
+      ${trees.length > 0 && html`<details class="tight trees"><summary>Fruit trees (${trees.length})</summary>${group('', trees)}</details>`}</div>`;
   },
 
   inspector() {
@@ -1198,35 +1266,37 @@ const Plan = {
         ${kin.length > 0 && html`<div class="pane"><h2>Plant families</h2><ul class="pairs">${kin.sort().map(name => html`<li>${familyDot(name)}<span>${family(name).label}
           <span class="muted small">${[...new Set(this.plants.filter(p => S.crop.get(p.crop_id).family === name).map(p => p.crop_name))].join(', ')}</span></span></li>`)}</ul></div>`}
         ${this.rotation()}
-        ${this.bed.notes && html`<div class="pane"><h2>Bed notes</h2><p class="small" style="margin-top:6px;white-space:pre-line">${this.bed.notes}</p></div>`}`;
+        ${this.bed.notes && html`<div class="pane"><h2>Notes</h2><p class="small" style="margin-top:6px;white-space:pre-line">${this.bed.notes}</p></div>`}`;
     }
     if (this.moving) return html`<div class="pane stack"><h2>Move ${plant.crop_name}</h2><p class="muted">${tapWord} its new spot on the plan.</p>
       <button class="btn" data-act="stay">Cancel</button></div>`;
     const near = neighbours(plant, this.plants), before = grewHere(plant), days = daysBetween(plant.planted_on, today()), left = daysBetween(today(), plant.harvest_from);
+    const crop = S.crop.get(plant.crop_id), tree = crop.is_tree, small = cramped(crop, this.bed);
     return html`<div class="pane"><div class="split"><h2>${plant.crop_name}</h2>
         <button class="icon-btn" data-act="deselect" aria-label="Close plant details">${icon('close')}</button></div>
         ${plant.variety && html`<p class="muted">${plant.variety}</p>`}
         <dl class="facts">
           <dt>${plant.method === 'seed' ? 'Sown' : 'Planted'}</dt><dd>${fmtDay(plant.planted_on)}</dd>
-          <dt>Age</dt><dd>${days < 0 ? `Starts ${relDay(plant.planted_on)}` : `${plural(days, 'day')} since ${plant.method === 'seed' ? 'sowing' : 'planting'}`}</dd>
-          <dt>Harvest</dt><dd>${fmtDay(plant.harvest_from)} to ${fmtDay(plant.harvest_to)}<br>
-            <span class="muted small">${left > 0 ? `Estimated, starts ${relDay(plant.harvest_from)}` : today() <= plant.harvest_to ? 'Should be ready now' : 'Past its usual window'}</span></dd>
-          <dt>Position</dt><dd>${unit.short(plant.x_cm)} across, ${unit.short(plant.y_cm)} down</dd>
+          <dt>Age</dt><dd>${days < 0 ? `Starts ${relDay(plant.planted_on)}` : `${tree ? span(days) : plural(days, 'day')} since ${plant.method === 'seed' ? 'sowing' : 'planting'}`}</dd>
+          <dt>Harvest</dt><dd>${tree && crop.harvest_months.length === 12 ? `All year${left > 0 ? `, from ${fmtDay(plant.harvest_from)}` : ''}` : `${fmtDay(plant.harvest_from)} to ${fmtDay(plant.harvest_to)}`}<br>
+            <span class="muted small">${tree ? plant.first_harvest > today() ? `First fruit in about ${span(daysBetween(today(), plant.first_harvest))}, then every year` : left > 0 ? `Every year. The next one starts in ${span(left)}` : 'Every year. Should be ready now'
+              : left > 0 ? `Estimated, starts ${relDay(plant.harvest_from)}` : today() <= plant.harvest_to ? 'Should be ready now' : 'Past its usual window'}</span></dd>
+          <dt>Position</dt><dd>${spotName(this.bed, plant).replace(/^./, c => c.toUpperCase())}</dd>
           <dt>Notes</dt><dd style="white-space:pre-line">${plant.notes || html`<span class="muted">None</span>`}</dd></dl>
-        ${near.length + before.length > 0 && html`<p class="small checks" style="margin-top:10px">${this.describe(near, before, S.crop.get(plant.crop_id))}</p>`}</div>
+        ${near.length + before.length > 0 && html`<p class="small checks" style="margin-top:10px">${this.describe(near, before, crop)}</p>`}
+        ${small && html`<p class="small checks" style="margin-top:10px"><span class="close">Does better in a pot of ${unit.short(crop.pot_cm)} or wider.</span></p>`}</div>
       <div class="pane stack">
         <button class="btn main" data-act="harvest" data-id="${plant.id}">${icon('basket')}Log harvest</button>
         <button class="btn" data-act="move-plant">${icon('move')}Move</button>
         <button class="btn" data-act="edit-plant" data-id="${plant.id}">${icon('pencil')}Edit details and notes</button>
-        <button class="btn" data-act="remove-plant" data-id="${plant.id}">${icon('archive')}Remove from bed</button>
+        <button class="btn" data-act="remove-plant" data-id="${plant.id}">${icon('archive')}Remove from ${noun(this.bed)}</button>
         <button class="btn quiet danger" data-act="delete-plant" data-id="${plant.id}">Delete, planted by mistake</button></div>`;
   },
 
   palette() {
     const words = this.search.toLowerCase(), crops = S.crops.filter(c => !words || c.name.toLowerCase().includes(words));
-    const now = crops.filter(inSeason), later = crops.filter(c => !inSeason(c));
-    const item = c => html`<button type="button" class="palette-item" data-act="tool" data-id="${c.id}" aria-pressed="${yes(this.tool === c.id)}">${familyDot(c.family)}<span>${c.name}</span><small class="muted">${unit.short(c.spacing_cm)}</small></button>`;
-    return html`${now.length > 0 && html`<h3>Good to plant in ${MONTHS[month() - 1]}</h3>${now.map(item)}`}${later.length > 0 && html`<h3>Out of season</h3>${later.map(item)}`}
+    const item = c => html`<button type="button" class="palette-item" data-act="tool" data-id="${c.id}" aria-pressed="${yes(this.tool === c.id)}">${cropDot(c)}<span>${c.name}</span><small class="muted">${unit.spread(c)}</small></button>`;
+    return html`${cropGroups(crops, `Good to plant in ${MONTHS[month() - 1]}`).map(([title, list]) => html`<h3>${title}</h3>${list.map(item)}`)}
       ${!crops.length && html`<p class="muted small" style="padding:12px 16px">No crop matches. Add your own in the planner.</p>`}`;
   },
 
@@ -1249,9 +1319,10 @@ const Plan = {
     if (!this.tool) return '';
     const crop = S.crop.get(this.tool);
     return html`<div class="pane stack"><div class="split"><h2>${crop.name}</h2><button class="btn quiet" data-act="tool" data-id="${crop.id}">Done</button></div>
-      ${segment('method', [['seedling', 'Seedling'], ['seed', 'Seed']], this.method)}
+      ${!crop.is_tree && segment('method', [['seedling', 'Seedling'], ['seed', 'Seed']], this.method)}
       ${field('Date planted', html`<input type="date" id="plant-date" min="2000-01-01" max="2099-12-31" value="${this.date ?? today()}" required>`)}
-      ${crop.sun === 'Full Sun' && this.bed.sun !== 'Full Sun' && html`<p class="small" style="color:var(--warn)">Prefers full sun. This bed gets ${this.bed.sun.toLowerCase()}.</p>`}</div>`;
+      ${crop.is_tree && !inSeason(crop) && html`<p class="small muted">Usually planted ${monthNames(crop.transplant_months)}.</p>`}
+      ${drawbacks(crop, this.bed).map(text => html`<p class="small" style="color:var(--warn)">${text}. ${text.startsWith('Prefers') || text.startsWith('Needs some') ? `This ${noun(this.bed)} gets ${this.bed.sun.toLowerCase()}.` : isPot(this.bed) ? `This one is ${unit.short(Math.min(this.bed.width_cm, this.bed.length_cm))}.` : ''}</p>`)}</div>`;
   },
 
   async place(spots, crop = this.tool, method = this.method, date = this.date) {
@@ -1346,7 +1417,7 @@ const Plan = {
         if (this.drag.touch && !this.drag.held) return;
         const { start, plant } = this.drag, dx = at.raw.x - start.x, dy = at.raw.y - start.y;
         this.drag.moved ||= Math.hypot(dx, dy) * this.scale > 5;
-        this.drag.to = { x_cm: this.snap(plant.x_cm + dx, this.bed.width_cm), y_cm: this.snap(plant.y_cm + dy, this.bed.length_cm) };
+        this.drag.to = this.snap(plant.x_cm + dx, plant.y_cm + dy);
         this.drawGhosts();
       } else if (this.mover) {
         this.hover = at.inside ? at : null;
@@ -1377,10 +1448,10 @@ const Plan = {
     box.onpointerleave = () => { if (!this.row && !this.drag && (this.tool || this.moving)) { this.hover = null; this.drawGhosts(); } };
     box.onfocus = box.onblur = () => { if (!this.tool) this.drawGhosts(); };
     box.onkeydown = event => {
-      const step = { ArrowLeft: [-GRID, 0], ArrowRight: [GRID, 0], ArrowUp: [0, -GRID], ArrowDown: [0, GRID] }[event.key];
-      const nudge = from => ({ x_cm: this.snap(from.x_cm + step[0], this.bed.width_cm), y_cm: this.snap(from.y_cm + step[1], this.bed.length_cm) });
+      const grid = gridOf(this.bed), step = { ArrowLeft: [-grid, 0], ArrowRight: [grid, 0], ArrowUp: [0, -grid], ArrowDown: [0, grid] }[event.key];
+      const nudge = from => this.snap(from.x_cm + step[0], from.y_cm + step[1]);
       const plant = this.plants.find(p => p.id === Number(event.target.closest?.('[data-plant]')?.dataset.plant));
-      const middle = { x_cm: this.snap(this.bed.width_cm / 2, this.bed.width_cm), y_cm: this.snap(this.bed.length_cm / 2, this.bed.length_cm) };
+      const middle = this.snap(this.bed.width_cm / 2, this.bed.length_cm / 2);
       const press = event.key === 'Enter' || event.key === ' ';
       if (event.key === 'Escape' && this.mover) return this.relocate(false);
       if (this.tool) {
@@ -1550,7 +1621,7 @@ function jobCards() {
   const { feeds_due: due, feeds_next: next, harvest, plant_now: now } = S.dash;
   const zones = [...new Map(S.water.zones.filter(z => z.entity_id).map(z => [z.entity_id, z])).values()], on = zones.filter(z => z.on), rain = S.water.rain;
   const dry = S.water.zones.filter(z => z.soil?.dry), title = S.lost || S.water.error ? 'Watering status unknown' : on.length ? `${plural(on.length, 'zone')} watering`
-    : dry.length ? plural(dry.length, 'dry bed') : 'No zones watering';
+    : dry.length ? S.beds.some(isPot) ? `${dry.length} with dry soil` : plural(dry.length, 'dry bed') : 'No zones watering';
   const zoneLine = z => html`<li class="split wrap"><div><strong>${z.entity_name}</strong>${!zoneTrouble(z) && html`<br>
       <span class="small muted">${z.last_watered ? `Last watered ${lowerFirst(relMoment(z.last_watered.occurred_at))}` : 'No watering logged yet'}</span>`}</div>
       ${zoneState(z)}${zoneTrouble(z) && html`<span class="small trouble">${zoneTrouble(z)}</span>`}</li>`;
@@ -1558,7 +1629,7 @@ function jobCards() {
       ${z.entity_id && !z.on && z.state !== 'unavailable' && html`<button class="btn" data-act="water-now" data-id="${z.bed_id}" aria-label="Water ${z.bed_name} now">Water now</button>`}</li>`;
   const waterLines = [...on.map(zoneLine), ...dry.map(dryLine), ...zones.filter(z => !z.on).map(zoneLine)];
   const names = list => list.map(c => c.name).join(', ');
-  const sow = now.filter(c => c.sow), out = now.filter(c => c.transplant);
+  const sow = now.filter(c => c.sow && !c.is_tree), out = now.filter(c => c.transplant && !c.is_tree), trees = now.filter(c => c.is_tree);
   const card = (name, title, body, foot) => html`<section class="card"><div class="card-head">${icon(name)}<h2>${title}</h2></div><div class="card-body">${body}</div>${foot && html`<div class="card-foot">${foot}</div>`}</section>`;
   const go = (href, text) => html`<a class="btn quiet" href="${href}">${text}</a>`;
   const more = (list, shown) => list.length > shown && html`<li class="small muted">and ${list.length - shown} more</li>`;
@@ -1571,14 +1642,15 @@ function jobCards() {
     ${card('water', title, html`
       ${rain?.paused && html`<p class="small" style="color:var(--water);margin:2px 0 6px">${rainText(rain)}</p>`}
       ${waterLines.length ? html`<ul class="list">${waterLines.slice(0, 4)}${more(waterLines, 4)}</ul>`
-        : html`<p class="muted">Link a bed to a switch, valve, script or soil sensor to see it live.</p>`}`, go('#/watering', waterLines.length ? 'All zones' : 'Link a zone'))}
+        : html`<p class="muted">Link a ${places()} to a switch, valve, script or soil sensor to see it live.</p>`}`, go('#/watering', waterLines.length ? 'All zones' : 'Link a zone'))}
     ${card('basket', harvest.length ? 'Ready to harvest soon' : 'Nothing to harvest yet', harvest.length
       ? html`<ul class="list">${harvest.slice(0, 5).map(h => html`<li class="split"><div><strong>${h.crop_name}${h.count > 1 && ` × ${h.count}`}</strong><br><span class="small muted">${h.bed_name}</span></div>
           <span class="tag ${h.past ? 'due' : h.days <= 0 ? 'ok' : 'plain'}">${h.past ? 'Past its window' : h.days <= 0 ? 'Ready' : `In ${plural(h.days, 'day')}`}</span></li>`)}${more(harvest, 5)}</ul>`
       : html`<p class="muted">Crops appear here two weeks before their estimated harvest.</p>`, html`${go('#/beds', 'Open beds')}${go('#/harvest', 'Totals')}`)}
     ${card('sprout', `Plant in ${MONTHS[month() - 1]}`, html`
       ${sow.length > 0 && html`<h3>Sow seed</h3><p class="muted" style="margin-bottom:8px">${names(sow)}</p>`}
-      ${out.length > 0 && html`<h3>Plant seedlings</h3><p class="muted">${names(out)}</p>`}
+      ${out.length > 0 && html`<h3>Plant seedlings</h3><p class="muted" style="margin-bottom:8px">${names(out)}</p>`}
+      ${trees.length > 0 && html`<h3>Plant fruit trees</h3><p class="muted">${names(trees)}</p>`}
       ${!now.length && html`<p class="muted">Nothing suits this month. Good time to build up the soil.</p>`}`, go('#/planner?now=1', 'Open planner'))}`;
 }
 
@@ -1598,7 +1670,7 @@ const dashboard = {
       <div id="ha-notice">${haNotice()}</div><div id="reminder-notices">${reminderNotices()}</div>
       <div class="jobs" id="jobs">${jobCards()}</div>
       <section class="card"><div class="log-head"><h2>Activity</h2>
-        <select data-change="log-bed" aria-label="Filter by bed">${bedOptions(S.log.bed, 'All beds')}</select>
+        <select data-change="log-bed" aria-label="Filter by bed">${bedOptions(S.log.bed, `All ${places('beds')}`)}</select>
         <select data-change="log-type" aria-label="Filter by type">${options([['', 'All activity'], ...Object.entries(TYPES).map(([k, [label]]) => [k, label])], S.log.type)}</select>
         <button class="btn" data-act="sync">${icon('sync')}Sync</button></div>
         <div id="log">${logList()}</div></section>`;
@@ -1611,18 +1683,20 @@ const dashboard = {
 const beds = {
   title: 'Beds', load: () => Promise.all([load.beds(), load.plants(), load.crops()]),
   view() {
-    const add = html`<button class="btn main" data-act="edit-bed">${icon('plus')}Add bed</button>`;
+    const add = html`<button class="btn main" data-act="edit-bed">${icon('plus')}Add bed</button><button class="btn" data-act="add-pot">${icon('plus')}Add pot</button>`;
     if (!S.beds.length) {
-      return html`<div class="head"><div><h1>Beds</h1></div></div><div class="card empty"><h2>Draw your first bed</h2>
-        <p>Enter its size, then place crops on a 10 cm grid to check spacing and companions.</p>${add}</div>`;
+      return html`<div class="head"><div><h1>Beds</h1></div></div><div class="card empty"><h2>Draw your first bed or pot</h2>
+        <p>Enter its size, then place crops on the plan to check spacing and companions.</p><div class="actions" style="justify-content:center">${add}</div></div>`;
     }
-    const room = Math.min(document.documentElement.clientWidth - 40, 460), scale = Math.min(room / Math.max(...S.beds.map(b => Math.max(b.width_cm, b.length_cm))), 1.7);
-    return html`<div class="head"><div><h1>Beds</h1><p>All drawn to the same scale.</p></div><div class="actions">${add}</div></div>
-      <div class="yard">${S.beds.map(b => {
+    const room = Math.min(document.documentElement.clientWidth - 40, 460), pots = S.beds.filter(isPot), beds = S.beds.filter(b => !isPot(b));
+    // Pots have a scale of their own, or they would be dots beside a large bed.
+    const yard = (list, most, scale = Math.min(room / Math.max(...list.map(b => Math.max(b.width_cm, b.length_cm) + 8)), most)) => list.length > 0 && html`<div class="yard">${list.map(b => {
         const plants = S.plants.filter(p => p.bed_id === b.id), bad = pairsIn(plants).filter(p => p.kind === 'bad').length;
         return html`<a class="bed-tile" href="#/beds/${b.id}">${drawBed(b, plants, scale, { thumb: true })}<h2>${b.name}</h2>
           <p class="small muted">${unit.size(b)}, ${b.sun.toLowerCase()}<br>${plants.length ? plural(plants.length, 'plant') : 'Empty'}${bad > 0 && html`, <b style="color:var(--bad);font-weight:500">${plural(bad, 'poor pairing')}</b>`}</p></a>`;
       })}</div>`;
+    return html`<div class="head"><div><h1>${pots.length ? beds.length ? 'Beds and pots' : 'Pots' : 'Beds'}</h1><p>${pots.length && beds.length ? 'Beds are drawn to one scale, pots to another.' : 'All drawn to the same scale.'}</p></div><div class="actions">${add}</div></div>
+      ${yard(beds, 1.7)}${pots.length > 0 && beds.length > 0 && html`<h2>Pots</h2>`}${yard(pots, 4)}`;
   },
 };
 
@@ -1637,26 +1711,25 @@ const bedPage = {
   title: 'Beds', live: true, load: ({ id }) => Promise.all([load.beds(), load.plants(), load.water(), load.crops(), load.past(id)]),
   /** Someone may have deleted this bed, or changed it, on another device. */
   stale() {
-    const bed = S.beds.find(b => b.id === Plan.bed?.id), facts = b => JSON.stringify([b.name, b.width_cm, b.length_cm, b.orientation, b.sun, b.notes]);
+    const bed = S.beds.find(b => b.id === Plan.bed?.id), facts = b => JSON.stringify([b.name, b.kind, b.width_cm, b.length_cm, b.orientation, b.sun, b.notes]);
     return Boolean($('#plan')) && (!bed || facts(bed) !== facts(Plan.bed));
   },
   view({ id }) {
     const bed = S.beds.find(b => b.id === Number(id));
-    if (!bed) return html`<div class="card empty"><h2>That bed no longer exists</h2><p>It may have been deleted on another device.</p><a class="btn" href="#/beds">Back to beds</a></div>`;
+    if (!bed) return html`<div class="card empty"><h2>That bed or pot no longer exists</h2><p>It may have been deleted on another device.</p><a class="btn" href="#/beds">Back to beds</a></div>`;
     Plan.open(bed);
-    const now = S.crops.filter(inSeason), later = S.crops.filter(c => !inSeason(c));
     return html`<div class="head"><div><a class="btn quiet" href="#/beds" style="margin-left:-10px">${icon('back')}Beds</a><h1>${bed.name}</h1>
-        <p>${unit.size(bed)}, ${bed.sun.toLowerCase()}, top edge faces ${bed.orientation}</p></div>
-        <div class="actions"><button class="btn" data-act="edit-bed" data-id="${bed.id}">${icon('pencil')}Edit bed</button></div></div>
+        <p>${unit.size(bed)}, ${bed.sun.toLowerCase()}${bed.kind !== 'pot' && `, top edge faces ${bed.orientation}`}</p></div>
+        <div class="actions"><button class="btn" data-act="edit-bed" data-id="${bed.id}">${icon('pencil')}Edit ${noun(bed)}</button></div></div>
       <div class="card actions" id="bed-water" style="padding:10px 16px;margin-bottom:16px">${bedWater()}</div>
       <div class="mapper">
         <section class="card palette" aria-label="Crops">
           <div class="pane" style="padding-bottom:4px"><input type="search" id="palette-search" data-input="palette" placeholder="Find a crop" aria-label="Find a crop" value="${Plan.search}"></div>
           <div class="pane palette-pick">${field('Crop to plant', html`<select id="palette-pick" class="in-columns" data-change="palette-pick">${options([['', 'Choose a crop']])}
-            ${optionGroup('Good to plant now', options(now.map(c => [c.id, c.name]), Plan.tool))}${optionGroup('Out of season', options(later.map(c => [c.id, c.name]), Plan.tool))}</select>`)}</div>
+            ${cropGroups(S.crops).map(([title, list]) => optionGroup(title, options(list.map(c => [c.id, c.name]), Plan.tool)))}</select>`)}</div>
           <div id="plant-as">${Plan.plantAs()}</div>
           <div id="palette-list" class="palette-list" style="padding-bottom:8px">${Plan.palette()}</div></section>
-        <section class="card stage" aria-label="Bed plan" style="max-height:none"><div class="plan-bar"><p id="plan-says" aria-live="polite"></p>${compass(bed)}</div><div id="plan" tabindex="0" role="group" aria-label="Plan. Use the arrow keys to choose a spot, then press Enter."></div></section>
+        <section class="card stage" aria-label="Plan" style="max-height:none"><div class="plan-bar"><p id="plan-says" aria-live="polite"></p>${bed.kind !== 'pot' && compass(bed)}</div><div id="plan" tabindex="0" role="group" aria-label="Plan. Use the arrow keys to choose a spot, then press Enter."></div></section>
         <aside class="card" id="inspector" aria-label="Details"></aside></div>`;
   },
   ready() {
@@ -1781,7 +1854,7 @@ const harvests = {
         <div class="actions">${log}</div></div>
       <div class="filters"><select id="period" data-change="period" aria-label="Period"><option value="">All time</option>${optionGroup('Seasons', choice(seasons))}${optionGroup('Years', choice(years))}</select></div>
       <div class="halves">${harvestBars('By crop', crops)}<div class="stack" style="gap:16px">
-        ${harvestBars('By bed', byBed, sum => bed(sum.id) ? sum.grams > 0 && unit.yield(sum.grams, bed(sum.id)) : 'bed deleted')}
+        ${harvestBars(`By ${places().replace(' or ', ' and ')}`, byBed, sum => bed(sum.id) ? sum.grams > 0 && !isPot(bed(sum.id)) && unit.yield(sum.grams, bed(sum.id)) : 'deleted')}
         ${bySeason.length > 1 && harvestBars('By season', bySeason)}</div></div>`;
   },
 };
@@ -1797,6 +1870,8 @@ const monthNames = list => {
     return start === end ? short(start) : `${short(start)} to ${short(end)}`;
   }).join(', ');
 };
+/** What to call a row of months. A tree isn't a seedling. */
+const laneName = (crop, kind, label) => crop.is_tree && kind === 'transplant' ? 'Plant' : label;
 const LANES = [['sow', 'Sow seed', 'sow_months'], ['transplant', 'Plant seedlings', 'transplant_months'], ['harvest', 'Harvest', 'harvest_months']];
 
 function lanes(crop) {
@@ -1811,22 +1886,22 @@ function lanes(crop) {
 
 function gantt() {
   const { search, family: kin, now } = S.planner, m = month(), words = search.toLowerCase();
-  const list = S.crops.filter(c => (!now || inSeason(c)) && (!kin || c.family === kin)
+  const list = S.crops.filter(c => (!now || inSeason(c)) && (!kin || (kin === '*tree' ? c.is_tree : c.family === kin))
     && (!words || `${c.name} ${c.family} ${family(c.family).label}`.toLowerCase().includes(words)));
   if (!list.length) return html`<div class="card empty"><h2>No crops match</h2><p>Try a different search, or turn off Plant now to see the whole year.</p><button class="btn" data-act="clear-filters">Clear filters</button></div>`;
   const day = Number(today().slice(8)), at = html`<i class="today" style="left:${((m - 1) + (day - .5) / new Date(Date.UTC(Number(today().slice(0, 4)), m, 0)).getUTCDate()) / 12 * 100}%"></i>`;
   return html`<table class="card gantt"><thead><tr><th scope="col" class="crop-col"><span class="sr">Crop</span></th>
     <th scope="col"><div class="months">${MONTHS.map((name, i) => html`<span class="${i + 1 === m && 'now'}" title="${name}">${name[0]}<i class="rest">${name.slice(1, 3)}</i></span>`)}${at}</div></th></tr></thead>
-    <tbody>${list.map(c => html`<tr><th scope="row"><button class="crop-btn" data-act="crop" data-id="${c.id}">${familyDot(c.family)}<span><b>${c.name}</b><small>${unit.short(c.spacing_cm)}, ${c.days_to_maturity} days</small></span></button></th>
+    <tbody>${list.map(c => html`<tr><th scope="row"><button class="crop-btn" data-act="crop" data-id="${c.id}">${cropDot(c)}<span><b>${c.name}</b><small>${unit.spread(c)}, ${c.is_tree ? `fruits after ${span(c.days_to_maturity)}` : `${c.days_to_maturity} days`}</small></span></button></th>
       <td><div class="track"><i class="this-month" style="left:${(m - 1) / 12 * 100}%"></i>${lanes(c)}${at}
-        <span class="sr">${LANES.filter(([, , key]) => c[key].length).map(([, label, key]) => `${label} ${monthNames(c[key])}`).join('. ')}</span></div></td></tr>`)}</tbody></table>`;
+        <span class="sr">${LANES.filter(([, , key]) => c[key].length).map(([kind, label, key]) => `${laneName(c, kind, label)} ${monthNames(c[key])}`).join('. ')}</span></div></td></tr>`)}</tbody></table>`;
 }
 
 const planner = {
   title: 'Planner',
   async load() {
     await load.crops();
-    if (!S.crops.some(c => c.family === S.planner.family)) S.planner.family = '';  // its last crop was deleted
+    if (S.planner.family !== '*tree' && !S.crops.some(c => c.family === S.planner.family)) S.planner.family = '';  // its last crop was deleted
   },
   view({ query }) {
     if (query.get('now')) {
@@ -1837,46 +1912,64 @@ const planner = {
     return html`<div class="head"><div><h1>Planting planner</h1><p>${S.status.region}. Select a crop for spacing, companions and notes.</p></div>
         <div class="actions"><button class="btn main" data-act="edit-crop">${icon('plus')}Add crop</button></div></div>
       <div class="filters"><input type="search" id="planner-search" data-input="planner" placeholder="Search crops" aria-label="Search crops" value="${S.planner.search}">
-        <select data-change="planner-family" id="planner-family" aria-label="Filter by family">${options([['', 'All families'], ...kin], S.planner.family)}</select>
+        <select data-change="planner-family" id="planner-family" aria-label="Filter by family">${options([['', 'All families'], ['*tree', 'Fruit trees'], ...kin], S.planner.family)}</select>
         <button class="chip" data-act="plant-now" id="plant-now" aria-pressed="${yes(S.planner.now)}" style="min-height:40px">${icon('sprout')}Plant now</button>
-        <div class="key">${LANES.map(([kind, label]) => html`<span><i style="background:var(--${kind})"></i>${label}</span>`)}</div></div>
+        <div class="key">${LANES.map(([kind, label]) => html`<span><i style="background:var(--${kind})"></i>${kind === 'transplant' ? 'Plant' : label}</span>`)}</div></div>
       <div id="gantt">${gantt()}</div>`;
   },
 };
 
 // ---------------------------------------------------------------- dialogs
 
-function bedDialog(bed) {
-  const presets = [[100, 120], [200, 120], [240, 120], [60, 60]], chosen = bed ?? { width_cm: 100, length_cm: 120, orientation: 'N', sun: 'Full Sun' };
+/** For each kind: the size to start with, sizes to choose from, and an example of a name. */
+const KINDS = {
+  bed: { label: 'Garden bed', start: [100, 120], sizes: [[100, 120], [200, 120], [240, 120], [60, 60]], name: 'Kitchen bed' },
+  pot: { label: 'Round pot', start: [30, 30], sizes: [[20, 20], [25, 25], [30, 30], [40, 40], [50, 50], [60, 60]], name: 'Lemon pot' },
+  planter: { label: 'Square pot or planter', start: [60, 20], sizes: [[30, 30], [40, 40], [60, 20], [80, 30], [100, 40]], name: 'Herb planter' },
+};
+
+function bedDialog(bed, first = 'bed') {
+  const chosen = bed ?? { kind: first, orientation: 'N', sun: 'Full Sun' };
   const units = imperial() ? [['in', 'inches'], ['ft', 'feet']] : [['cm', 'centimetres'], ['m', 'metres']];
   const inUnit = (cm, name) => Number((cm / LENGTHS[name]).toFixed(name === 'm' ? 2 : 1));
-  let size = [chosen.width_cm, chosen.length_cm];  // the boxes only show it rounded
+  let size = bed ? [bed.width_cm, bed.length_cm] : [...KINDS[first].start];  // the boxes only show it rounded
+  const thing = noun(chosen);
   return openDialog({
-    title: bed ? 'Edit bed' : 'Add a bed', submit: bed ? 'Save bed' : 'Add bed',
-    body: html`${field('Name', html`<input name="name" required maxlength="60" value="${bed?.name}" placeholder="Kitchen bed" autofocus>`)}
-      <fieldset class="fieldset"><legend>Size</legend><div class="chips" style="margin-bottom:10px">${presets.map(([w, l]) =>
-        html`<button type="button" class="chip" data-size="${w},${l}">${unit.size({ width_cm: w, length_cm: l })}</button>`)}</div>
-        <div class="row">${field('Width, left to right', html`<input name="across" type="number" min="0.1" step="any" required inputmode="decimal">`)}
-          ${field('Length, top to bottom', html`<input name="down" type="number" min="0.1" step="any" required inputmode="decimal">`)}
+    title: bed ? `Edit ${thing}` : `Add a ${thing}`, submit: bed ? `Save ${thing}` : `Add ${thing}`,
+    body: html`${field('Name', html`<input name="name" required maxlength="60" value="${bed?.name}" placeholder="${KINDS[chosen.kind].name}" autofocus>`)}
+      ${field('Type', html`<select name="kind">${options(Object.entries(KINDS).map(([key, { label }]) => [key, label]), chosen.kind)}</select>`)}
+      <fieldset class="fieldset"><legend>Size</legend><div class="chips" id="sizes" style="margin-bottom:10px"></div>
+        <div class="row">${field(new Raw('<b id="across-label" style="font-weight:500"></b>'), html`<input name="across" type="number" min="0.1" step="any" required inputmode="decimal">`)}
+          <div id="down">${field('Length, top to bottom', html`<input name="down" type="number" min="0.1" step="any" required inputmode="decimal">`)}</div>
           ${field('Unit', html`<select name="unit">${options(units)}</select>`)}</div></fieldset>
-      <div class="row">${field('Top edge faces', html`<select name="orientation">${options([['N', 'North'], ['NE', 'North-east'], ['E', 'East'], ['SE', 'South-east'], ['S', 'South'], ['SW', 'South-west'], ['W', 'West'], ['NW', 'North-west']], chosen.orientation)}</select>`, 'Sun comes from the north, so keep tall crops to the south.')}
+      <div class="row"><div id="faces">${field('Top edge faces', html`<select name="orientation">${options([['N', 'North'], ['NE', 'North-east'], ['E', 'East'], ['SE', 'South-east'], ['S', 'South'], ['SW', 'South-west'], ['W', 'West'], ['NW', 'North-west']], chosen.orientation)}</select>`, 'Sun comes from the north, so keep tall crops to the south.')}</div>
         ${field('Sun', html`<select name="sun">${options(['Full Sun', 'Part Shade', 'Full Shade'], chosen.sun)}</select>`)}</div>
       ${field('Notes', html`<textarea name="notes" maxlength="2000" placeholder="Soil mix, irrigation layout, last compost">${bed?.notes}</textarea>`)}`,
-    extra: bed && html`<button class="btn quiet danger start" type="button" data-delete>Delete bed</button>`,
+    extra: bed && html`<button class="btn quiet danger start" type="button" data-delete>Delete ${thing}</button>`,
     setup(dialog, form) {
-      const { across, down, unit: units } = form.elements, boxes = [across, down];
+      const { across, down, kind, name, unit: units } = form.elements, boxes = [across, down];
       const fill = () => boxes.forEach((box, i) => { box.value = inUnit(size[i], units.value); });
-      fill();
-      boxes.forEach((box, i) => { box.oninput = () => { size[i] = Number(box.value) * LENGTHS[units.value]; }; });
+      const adapt = () => {
+        const round = kind.value === 'pot', { sizes, name: example } = KINDS[kind.value];
+        if (round) size = [size[0], size[0]];
+        name.placeholder = example;
+        $('#across-label', dialog).textContent = round ? 'Width at the top' : 'Width, left to right';
+        $('#down', dialog).hidden = $('#faces', dialog).hidden = round;
+        $('#sizes', dialog).innerHTML = put(sizes.map(([w, l]) => html`<button type="button" class="chip" data-size="${w},${l}">${round ? unit.short(w) : kind.value === 'planter' ? `${unit.short(w)} × ${unit.short(l)}` : unit.size({ width_cm: w, length_cm: l })}</button>`));
+        fill();
+      };
+      adapt();
+      boxes.forEach((box, i) => { box.oninput = () => { size[i] = Number(box.value) * LENGTHS[units.value]; if (kind.value === 'pot') size[1] = size[0]; }; });
       units.onchange = fill;
-      $$('[data-size]', dialog).forEach(b => b.onclick = () => { size = b.dataset.size.split(',').map(Number); fill(); });
+      kind.onchange = () => { if (!bed) size = [...KINDS[kind.value].start]; adapt(); };
+      $('#sizes', dialog).onclick = event => { const chip = event.target.closest('[data-size]'); if (chip) { size = chip.dataset.size.split(',').map(Number); fill(); } };
       const remove = $('[data-delete]', dialog);
       if (remove) remove.onclick = () => { dialog.close(); actions['delete-bed']({ id: bed.id }); };
     },
     async onSubmit(v) {
       const [width, length] = size.map(Math.round);
       const saved = await api(bed ? 'PATCH' : 'POST', bed ? `beds/${bed.id}` : 'beds',
-        { name: v.name, width_cm: width, length_cm: length, orientation: v.orientation, sun: v.sun, notes: v.notes });
+        { name: v.name, kind: v.kind, width_cm: width, length_cm: length, orientation: v.orientation, sun: v.sun, notes: v.notes });
       if (bed) await show(); else location.hash = `#/beds/${saved.id}`;
     },
   });
@@ -1886,11 +1979,11 @@ function linkDialog(id) {
   const bed = found(S.beds.find(b => b.id === Number(id)));
   return openDialog({
     title: `Watering for ${bed.name}`,
-    body: html`${comboBox('water_entity', 'Switch, valve or script', bed.water_entity ?? '', 'The Home Assistant entity that waters this bed.')}
+    body: html`${comboBox('water_entity', 'Switch, valve or script', bed.water_entity ?? '', `The Home Assistant entity that waters this ${noun(bed)}.`)}
       ${field('Usual run time, minutes', html`<input name="water_minutes" type="number" min="1" max="${S.status.max_water_minutes}" required value="${bed.water_minutes}">`, 'Suggested when you choose Water now. Scripts set their own time.')}
-      ${comboBox('rain_entity', 'Rain sensor for this bed only', bed.rain_entity ?? '', 'Leave empty to use the shared rain sensor.')}
-      ${field('Rain limit for this bed, mm', html`<input name="rain_threshold" type="number" min="0.1" step="0.1" value="${bed.rain_threshold}">`, 'Only used by sensors that report an amount.')}
-      ${comboBox('soil_entity', 'Soil moisture sensor', bed.soil_entity ?? '', 'Shows when this bed is dry. A binary sensor counts as dry when it is off.')}
+      ${comboBox('rain_entity', `Rain sensor for this ${noun(bed)} only`, bed.rain_entity ?? '', 'Leave empty to use the shared rain sensor.')}
+      ${field(`Rain limit for this ${noun(bed)}, mm`, html`<input name="rain_threshold" type="number" min="0.1" step="0.1" value="${bed.rain_threshold}">`, 'Only used by sensors that report an amount.')}
+      ${comboBox('soil_entity', 'Soil moisture sensor', bed.soil_entity ?? '', `Shows when this ${noun(bed)} is dry. A binary sensor counts as dry when it is off.`)}
       ${field('Dry below, %', html`<input name="soil_limit" type="number" min="1" max="100" step="any" placeholder="25" value="${bed.soil_limit}">`, 'Sensors differ. A good start is half of what it reads the day after a thorough watering.')}`,
     setup: dialog => { wireCombos(dialog, { water_entity: ['switch', 'valve', 'script'], rain_entity: ['binary_sensor', 'sensor'], soil_entity: ['sensor', 'binary_sensor'] }, { soil_entity: 'moisture' }); },
     async onSubmit(v) {
@@ -1966,7 +2059,7 @@ const whenField = () => field('When', html`<input name="when" type="datetime-loc
 
 const waterLogDialog = id => openDialog({
   title: 'Log watering', submit: 'Log watering',
-  body: S.beds.length ? html`${field('Bed', html`<select name="bed" required>${bedOptions(id ?? S.log.bed)}</select>`)}
+  body: S.beds.length ? html`${field(places().replace(/^./, c => c.toUpperCase()), html`<select name="bed" required>${bedOptions(id ?? S.log.bed)}</select>`)}
       <div class="row">${field('Minutes', html`<input name="minutes" type="number" min="0.5" step="any" inputmode="decimal">`, 'Optional')}
         ${field(`Amount, ${unit.volumeName()}`, html`<input name="litres" type="number" min="0.1" step="any" inputmode="decimal">`, 'Optional')}</div>
       ${whenField()}${field('Notes', html`<textarea name="notes" maxlength="2000"></textarea>`)}`
@@ -1981,7 +2074,7 @@ const waterLogDialog = id => openDialog({
 const noteDialog = () => openDialog({
   title: 'Add note', submit: 'Add note',
   body: html`${field('Note', html`<textarea name="notes" required maxlength="2000" placeholder="Aphids on the kale, sprayed with soapy water" autofocus></textarea>`)}
-    ${field('Bed', html`<select name="bed">${bedOptions(S.log.bed, 'Whole garden')}</select>`)}${whenField()}`,
+    ${field(places().replace(/^./, c => c.toUpperCase()), html`<select name="bed">${bedOptions(S.log.bed, 'Whole garden')}</select>`)}${whenField()}`,
   async onSubmit(v) { await api('POST', 'activity', { type: 'note', bed_id: num(v.bed), notes: v.notes, occurred_at: v.when || null }); await show(); toast('Note added.'); },
 });
 
@@ -1998,7 +2091,7 @@ function feedDialog(id) {
         <span><input name="dose_amount" type="number" min="0.01" step="any" inputmode="decimal" aria-label="Dose amount" value="${f.dose_amount}"><select name="dose_unit" aria-label="Dose unit">${options(['mL', 'g'], f.dose_unit)}</select></span>
         <span>per <input name="dose_per" type="number" min="0.01" step="any" inputmode="decimal" aria-label="Per how much" value="${f.dose_per}"><select name="dose_per_unit" aria-label="Per unit">${options([['L', 'litres'], ['m2', 'm²'], ['plant', 'plants']], f.dose_per_unit)}</select></span></div>
         <small class="muted">Copy this from the label, for example 10 mL per 9 litres.</small></fieldset>
-      <div class="row">${field('Bed', html`<select name="bed_id">${bedOptions(f.bed_id, 'Any bed')}</select>`)}
+      <div class="row">${field(places().replace(/^./, c => c.toUpperCase()), html`<select name="bed_id">${bedOptions(f.bed_id, 'Anywhere')}</select>`)}
         ${field('Crop', html`<select name="crop_id">${options([['', 'All crops'], ...S.crops.map(c => [c.id, c.name])], f.crop_id)}</select>`)}</div>
       <div class="row">${field('Repeat every, days', html`<input name="interval_days" type="number" min="1" max="730" required value="${f.interval_days}">`)}
         ${field('Next due', html`<input name="next_due" type="date" min="2000-01-01" max="2099-12-31" required value="${f.next_due}">`)}</div>
@@ -2070,6 +2163,7 @@ function calcDialog(id) {
 
 const plantedTogether = plant => S.plants.filter(p => p.bed_id === plant.bed_id && p.crop_id === plant.crop_id && p.planted_on === plant.planted_on && p.method === plant.method).length;
 const groupCheck = (plant, text) => plantedTogether(plant) > 1 && html`<label class="check"><input type="checkbox" name="group"><span>${text} all ${plantedTogether(plant)} ${plant.crop_name} plants from ${fmtDay(plant.planted_on)}</span></label>`;
+const nounOf = plant => { const bed = S.beds.find(b => b.id === plant.bed_id); return bed ? noun(bed) : 'bed'; };
 const findPlant = id => S.plants.find(p => p.id === Number(id));
 const afterPlant = async () => { await Promise.all([load.plants(), load.past(Plan.bed.id)]); if (!findPlant(Plan.selected)) Plan.selected = null; Plan.draw(); };
 
@@ -2082,9 +2176,9 @@ const harvestPicker = () => {
   }
   return openDialog({
     title: 'What did you pick?', close: 'Cancel',
-    body: first.size ? html`<div>${[...first.values()].map(p => html`<button type="button" class="pick" data-pick="${p.id}">${familyDot(S.crop.get(p.crop_id).family)}<span>${p.crop_name}<small class="muted">${p.bed_name}</small></span>
-        ${p.harvest_from <= today() ? html`<span class="tag ok">Ready</span>` : html`<span class="small muted">Ready ${relDay(p.harvest_from)}</span>`}</button>`)}</div>`
-      : html`<p>Nothing is growing yet. Plant something in a bed first.</p>`,
+    body: first.size ? html`<div>${[...first.values()].map(p => html`<button type="button" class="pick" data-pick="${p.id}">${cropDot(S.crop.get(p.crop_id))}<span>${p.crop_name}<small class="muted">${p.bed_name}</small></span>
+        ${p.harvest_from <= today() ? html`<span class="tag ok">Ready</span>` : html`<span class="small muted">Ready ${S.crop.get(p.crop_id).is_tree ? `in ${span(daysBetween(today(), p.harvest_from))}` : relDay(p.harvest_from)}</span>`}</button>`)}</div>`
+      : html`<p>Nothing is growing yet. Plant something first.</p>`,
     setup(dialog) { $$('[data-pick]', dialog).forEach(b => b.onclick = () => { dialog.close(); harvestDialog(findPlant(b.dataset.pick)); }); },
   });
 };
@@ -2095,8 +2189,8 @@ const harvestDialog = plant => openDialog({
     <div class="row">${field(`Weight, ${unit.weightName()}`, html`<input name="weight" type="number" min="0.1" step="any" inputmode="decimal" autofocus>`, 'Optional')}
       ${field('Pieces', html`<input name="quantity" type="number" min="1" step="1" inputmode="numeric">`, 'Optional')}</div>
     ${whenField()}${field('Notes', html`<textarea name="notes" maxlength="2000"></textarea>`)}
-    <label class="check"><input type="checkbox" name="finished"><span>Finished, remove from the bed</span></label><div data-group hidden>${groupCheck(plant, 'Remove')}</div>`,
-  setup: (dialog, form) => { form.finished.onchange = () => { $('[data-group]', dialog).hidden = !form.finished.checked; }; },
+    ${!S.crop.get(plant.crop_id).is_tree && html`<label class="check"><input type="checkbox" name="finished"><span>Finished, remove from the ${nounOf(plant)}</span></label><div data-group hidden>${groupCheck(plant, 'Remove')}</div>`}`,
+  setup: (dialog, form) => { if (form.finished) form.finished.onchange = () => { $('[data-group]', dialog).hidden = !form.finished.checked; }; },
   async onSubmit(v) {
     await api('POST', `plants/${plant.id}/harvest`, { weight_g: v.weight ? unit.toGrams(num(v.weight)) : null, quantity: num(v.quantity), notes: v.notes, occurred_at: v.when || null, remove: Boolean(v.finished), group: Boolean(v.finished && v.group) });
     await (page === bedPage ? afterPlant() : show());
@@ -2105,9 +2199,9 @@ const harvestDialog = plant => openDialog({
 });
 
 const removeDialog = plant => openDialog({
-  title: `Remove ${plant.crop_name}?`, submit: 'Remove from bed', danger: true,
+  title: `Remove ${plant.crop_name}?`, submit: `Remove from ${nounOf(plant)}`, danger: true,
   body: html`<p>It leaves the plan but stays in your activity log.</p>${field('Reason', html`<input name="reason" maxlength="200" placeholder="Bolted, disease, end of season">`, 'Optional')}${groupCheck(plant, 'Remove')}`,
-  async onSubmit(v) { await api('POST', `plants/${plant.id}/remove`, { reason: v.reason, group: Boolean(v.group) }); await afterPlant(); toast('Removed from the bed.'); },
+  async onSubmit(v) { await api('POST', `plants/${plant.id}/remove`, { reason: v.reason, group: Boolean(v.group) }); await afterPlant(); toast(`Removed from the ${nounOf(plant)}.`); },
 });
 
 const pastDialog = () => {
@@ -2118,7 +2212,7 @@ const pastDialog = () => {
     body: html`<p class="muted">Garden Manager uses it to warn you when the same plant family would return to a spot too soon.</p>
       <div class="row roomy">${field('Crop', html`<select name="crop_id" required autofocus>${options([['', 'Choose a crop'], ...S.crops.map(c => [c.id, c.name])])}</select>`)}
         ${field('Finished around', html`<input name="ended_on" type="date" min="2000-01-01" max="${today()}" required>`)}</div>
-      ${field(`Where in ${bed.name}`, html`<select name="area">${options([['all', 'The whole bed'], ['left', 'Left half'], ['right', 'Right half'], ['top', 'Top half'], ['bottom', 'Bottom half']])}</select>`)}`,
+      ${field(`Where in ${bed.name}`, html`<select name="area">${options([['all', `The whole ${noun(bed)}`], ...(bed.kind === 'pot' ? [] : [['left', 'Left half'], ['right', 'Right half'], ['top', 'Top half'], ['bottom', 'Bottom half']])])}</select>`)}`,
     async onSubmit(v) {
       const [x_cm, y_cm, width_cm, length_cm] = areas[v.area], { id } = await api('POST', `beds/${bed.id}/history`, { crop_id: v.crop_id, ended_on: v.ended_on, x_cm, y_cm, width_cm, length_cm });
       await load.past(bed.id);
@@ -2130,9 +2224,9 @@ const pastDialog = () => {
 
 const plantDialog = plant => openDialog({
   title: `Edit ${plant.crop_name}`,
-  body: html`${field('Variety', html`<input name="variety" maxlength="80" value="${plant.variety}" placeholder="Grosse Lisse" autofocus>`)}
+  body: html`${field('Variety', html`<input name="variety" maxlength="80" value="${plant.variety}" placeholder="${S.crop.get(plant.crop_id).is_tree ? 'Dwarf Eureka' : 'Grosse Lisse'}" autofocus>`)}
     <div class="row">${field('Date planted', html`<input name="planted_on" type="date" min="2000-01-01" max="2099-12-31" required value="${plant.planted_on}">`)}
-      <fieldset class="fieldset"><legend>Started as</legend>${segment('method', [['seedling', 'Seedling'], ['seed', 'Seed']], plant.method)}</fieldset></div>
+      ${!S.crop.get(plant.crop_id).is_tree && html`<fieldset class="fieldset"><legend>Started as</legend>${segment('method', [['seedling', 'Seedling'], ['seed', 'Seed']], plant.method)}</fieldset>`}</div>
     ${field('Notes', html`<textarea name="notes" maxlength="2000">${plant.notes}</textarea>`)}`,
   async onSubmit(v) { await api('PATCH', `plants/${plant.id}`, v); await afterPlant(); },
 });
@@ -2143,9 +2237,9 @@ function cropDialog(crop) {
   return openDialog({
     title: crop.name,
     body: html`<p>${crop.notes}</p><dl class="facts" style="margin:0"><dt>Family</dt><dd>${kin.label}${kin.label !== crop.family && html` <span class="muted">${crop.family}</span>`}</dd>
-        <dt>Spacing</dt><dd>${unit.short(crop.spacing_cm)}</dd><dt>First harvest</dt><dd>About ${crop.days_to_maturity} days from sowing${crop.seedling_days > 0 && crop.transplant_months.length > 0 && `, ${Math.max(7, crop.days_to_maturity - crop.seedling_days)} from a seedling`}</dd>
+        <dt>${crop.is_tree ? 'Grows' : 'Spacing'}</dt><dd>${unit.spread(crop)}${crop.is_tree && ' wide'}</dd>${crop.pot_cm && html`<dt>Pot</dt><dd>${unit.short(crop.pot_cm)} or wider${crop.is_tree && ', best with a dwarf tree'}</dd>`}<dt>${crop.is_tree ? 'First fruit' : 'First harvest'}</dt><dd>${crop.is_tree ? `About ${span(crop.days_to_maturity)} after planting a young tree` : html`About ${crop.days_to_maturity} days from sowing${crop.seedling_days > 0 && crop.transplant_months.length > 0 && `, ${Math.max(7, crop.days_to_maturity - crop.seedling_days)} from a seedling`}`}</dd>
         <dt>Sun</dt><dd>${crop.sun}</dd><dt>Water</dt><dd>${crop.water_needs}</dd>
-        ${LANES.map(([, label, key]) => crop[key].length > 0 && html`<dt>${label}</dt><dd>${monthNames(crop[key]).replace(/^./, c => c.toUpperCase())}</dd>`)}</dl>
+        ${LANES.map(([kind, label, key]) => crop[key].length > 0 && html`<dt>${laneName(crop, kind, label)}</dt><dd>${monthNames(crop[key]).replace(/^./, c => c.toUpperCase())}</dd>`)}</dl>
       <div><h3 style="margin-bottom:6px">Good companions</h3>${chips(crop.companions, 'good')}</div><div><h3 style="margin-bottom:6px">Keep apart</h3>${chips(crop.antagonists, 'bad')}</div>`,
     extra: html`${crop.is_custom && html`<button type="button" class="btn quiet danger start" data-do="delete">Delete crop</button>`}
       ${crop.is_edited && html`<button type="button" class="btn quiet start" data-do="reset">Undo my edits</button>`}
@@ -2162,7 +2256,7 @@ function cropDialog(crop) {
 }
 
 function cropEditDialog(crop) {
-  const c = crop ?? { spacing_cm: 30, days_to_maturity: 70, seedling_days: 0, harvest_days: 28, sun: 'Full Sun', water_needs: 'Medium', sow_months: [], transplant_months: [], harvest_months: [], companions: [], antagonists: [] };
+  const c = crop ?? { is_tree: false, pot_cm: null, spacing_cm: 30, days_to_maturity: 70, seedling_days: 0, harvest_days: 28, sun: 'Full Sun', water_needs: 'Medium', sow_months: [], transplant_months: [], harvest_months: [], companions: [], antagonists: [] };
   const months = (name, label) => html`<fieldset class="fieldset"><legend>${label}</legend><div class="month-pick">${MONTHS.map((m, i) =>
     html`<label class="chip"><input type="checkbox" data-list name="${name}" value="${i + 1}" aria-label="${m}"${attr(c[name].includes(i + 1), 'checked')}>${m.slice(0, 3)}</label>`)}</div></fieldset>`;
   const others = (name, label) => html`<fieldset class="fieldset"><legend>${label}</legend><div class="scroll-box chips">${S.crops.filter(o => o.id !== crop?.id).map(o =>
@@ -2173,22 +2267,30 @@ function cropEditDialog(crop) {
     body: html`<div class="row roomy">${field('Name', html`<input name="name" required maxlength="60" value="${c.name}" autofocus>`)}
         ${field('Plant family', html`<select name="family" required>${options([['', 'Choose a family'], ...familyList([...Object.keys(FAMILIES), ...S.crops.map(o => o.family)]), ['*', 'Another family']], c.family)}</select>`)}</div>
       <div id="other-family" hidden>${field('Name of the family', html`<input name="other_family" maxlength="60" placeholder="Malvaceae">`, 'Crops with the same family name are treated as related.')}</div>
-      <div class="row">${field(`Spacing, ${unit.shortName()}`, number('spacing', unit.fromCm(c.spacing_cm), 1, 'any'))}${field('Sun', html`<select name="sun">${options(['Full Sun', 'Part Shade'], c.sun)}</select>`)}
+      ${field('Type', html`<select name="type">${options([['plant', 'Vegetable, herb or flower'], ['tree', 'Fruit tree']], c.is_tree ? 'tree' : 'plant')}</select>`)}
+      <div class="row">${field(`Spacing, ${unit.shortName()}`, number('spacing', unit.fromCm(c.spacing_cm), 1, 'any'))}
+        ${field(`Smallest pot, ${unit.shortName()}`, html`<input name="pot" type="number" min="1" step="any" value="${c.pot_cm && unit.fromCm(c.pot_cm)}">`, 'Leave empty if unsure')}</div>
+      <div class="row">${field('Sun', html`<select name="sun">${options(['Full Sun', 'Part Shade'], c.sun)}</select>`)}
         ${field('Water needs', html`<select name="water_needs">${options(['Low', 'Medium', 'High'], c.water_needs)}</select>`)}</div>
-      <div class="row">${field('Days to first harvest', number('days_to_maturity', c.days_to_maturity, 1), 'From sowing seed')}${field('Age of a seedling, days', number('seedling_days', c.seedling_days, 0), 'When planted out')}
+      <div data-for="tree">${field('Years until it fruits', number('years', c.is_tree ? Math.max(1, Math.round(c.days_to_maturity / 365)) : 3, 1), 'From planting a young tree. It then bears every year, in the months below.')}</div>
+      <div class="row" data-for="plant">${field('Days to first harvest', number('days_to_maturity', c.days_to_maturity, 1), 'From sowing seed')}${field('Age of a seedling, days', number('seedling_days', c.seedling_days, 0), 'When planted out')}
         ${field('Harvest lasts, days', number('harvest_days', c.harvest_days, 1))}</div>
-      ${months('sow_months', 'Sow seed')}${months('transplant_months', 'Plant seedlings')}${months('harvest_months', 'Harvest')}
+      <div data-for="plant">${months('sow_months', 'Sow seed')}</div>${months('transplant_months', html`<span data-for="plant">Plant seedlings</span><span data-for="tree">Plant</span>`)}${months('harvest_months', 'Harvest')}
       ${others('companions', 'Good companions')}${others('antagonists', 'Keep apart')}
       ${field('Notes', html`<textarea name="notes" maxlength="2000">${c.notes}</textarea>`)}`,
     setup(dialog, form) {
-      const { family: kin, other_family: other } = form.elements;
+      const { family: kin, other_family: other, type } = form.elements;
+      type.onchange = () => $$('[data-for]', dialog).forEach(e => { e.hidden = e.dataset.for !== type.value; });
+      type.onchange();
       kin.onchange = () => { other.required = kin.value === '*'; $('#other-family', dialog).hidden = !other.required; if (other.required) other.focus(); };
     },
-    async onSubmit({ spacing, other_family: other, ...v }) {
+    async onSubmit({ spacing, pot, type, years, other_family: other, ...v }) {
       if (v.family === '*') v.family = other;
       for (const key of ['sow_months', 'transplant_months', 'harvest_months']) v[key] = v[key].map(Number);
       for (const key of ['days_to_maturity', 'seedling_days', 'harvest_days']) v[key] = num(v[key]);
-      await api(crop ? 'PATCH' : 'POST', crop ? `crops/${crop.id}` : 'crops', { ...v, spacing_cm: Math.round(unit.toCm(num(spacing))) });
+      v.is_tree = type === 'tree';
+      if (v.is_tree) Object.assign(v, { days_to_maturity: num(years) * 365, seedling_days: 0, sow_months: [] });
+      await api(crop ? 'PATCH' : 'POST', crop ? `crops/${crop.id}` : 'crops', { ...v, spacing_cm: Math.round(unit.toCm(num(spacing))), pot_cm: pot ? Math.round(unit.toCm(num(pot))) : null });
       await show();
       toast(crop ? 'Crop saved.' : `${v.name} added to the planner.`);
     },
@@ -2223,9 +2325,10 @@ const actions = {
   async 'notify-test'() { const { sent_to: to } = await api('POST', 'notifications/test'); toast(`Test sent to ${to}.`); },
   async 'notify-due'() { const { sent_to: to } = await api('POST', 'notifications/due'); toast(to ? `Reminder sent to ${to}.` : "Nothing is due, so nothing was sent."); },
   'edit-bed': ({ id }) => bedDialog(id ? found(S.beds.find(b => b.id === Number(id))) : undefined),
+  'add-pot': () => bedDialog(undefined, 'pot'),
   'delete-bed'({ id }) {
     const bed = found(S.beds.find(b => b.id === Number(id))), count = S.plants.filter(p => p.bed_id === bed.id).length;
-    return confirmDialog(`Delete ${bed.name}?`, `This deletes the bed${count ? `, its ${plural(count, 'plant')}` : ''} and its feeding schedules. Activity log entries are kept.`, 'Delete bed',
+    return confirmDialog(`Delete ${bed.name}?`, `This deletes the ${noun(bed)}${count ? `, its ${plural(count, 'plant')}` : ''} and its feeding schedules. Activity log entries are kept.`, `Delete ${noun(bed)}`,
       async () => { await api('DELETE', `beds/${bed.id}`); location.hash = '#/beds'; });
   },
   link: ({ id }) => linkDialog(id),
