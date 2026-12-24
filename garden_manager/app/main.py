@@ -32,7 +32,7 @@ from .ha_client import (
     HAClient, HAError, HAUnreachable, MaybeSent, changed_at, domain_of, friendly_name, is_on, water_reading,
 )
 
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INGRESS_PEERS = frozenset({"172.30.32.2", "127.0.0.1", "::1"})
 

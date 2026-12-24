@@ -1,5 +1,5 @@
 name: Garden Manager
-version: "1.1.2"
+version: "1.2.0"
 slug: garden_manager
 description: Plan raised beds, track watering and feeding, and know what to plant in Perth
 url: https://github.com/JAC117/ha-addons/tree/main/garden_manager
