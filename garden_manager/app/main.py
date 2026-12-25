@@ -32,7 +32,7 @@ from .ha_client import (
     HAClient, HAError, HAUnreachable, MaybeSent, changed_at, domain_of, friendly_name, is_on, water_reading,
 )
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INGRESS_PEERS = frozenset({"172.30.32.2", "127.0.0.1", "::1"})
 
@@ -106,8 +106,9 @@ class Model(BaseModel):
 
 class BedIn(Model):
     name: str = Field(min_length=1, max_length=60)
-    width_cm: int = Field(ge=20, le=2000)
-    length_cm: int = Field(ge=20, le=2000)
+    kind: Literal["bed", "pot", "planter"] = "bed"
+    width_cm: int = Field(ge=10, le=2000)
+    length_cm: int = Field(ge=10, le=2000)
     orientation: Compass = "N"
     sun: Literal["Full Sun", "Part Shade", "Full Shade"] = "Full Sun"
     notes: Notes = ""
@@ -118,12 +119,20 @@ class BedIn(Model):
     soil_entity: SensorEntity | None = None
     soil_limit: float | None = Field(default=None, gt=0, le=100)
 
+    @model_validator(mode="after")
+    def _fits_its_kind(self) -> BedIn:
+        if self.kind == "bed" and min(self.width_cm, self.length_cm) < 20:
+            raise ValueError("A bed is at least 20 cm wide and long. Choose a pot for something smaller.")
+        if self.kind == "pot":
+            self.length_cm = self.width_cm  # round
+        return self
+
 
 class CropIn(Model):
     name: str = Field(min_length=1, max_length=60)
     family: str = Field(min_length=1, max_length=60)
     spacing_cm: int = Field(ge=2, le=500)
-    days_to_maturity: int = Field(ge=1, le=2000)
+    days_to_maturity: int = Field(ge=1, le=3650)
     seedling_days: int = Field(default=0, ge=0, le=365)
     harvest_days: int = Field(default=28, ge=1, le=365)
     sun: Literal["Full Sun", "Part Shade"]
@@ -134,11 +143,19 @@ class CropIn(Model):
     companions: list[str] = []
     antagonists: list[str] = []
     notes: Notes = ""
+    is_tree: bool = False
+    pot_cm: int | None = Field(default=None, ge=5, le=200)
 
     @field_validator("sow_months", "transplant_months", "harvest_months")
     @classmethod
     def _tidy_months(cls, months: list[int]) -> list[int]:
         return sorted(set(months))
+
+    @model_validator(mode="after")
+    def _tree_has_season(self) -> CropIn:
+        if self.is_tree and not self.harvest_months:
+            raise ValueError("Choose the months in which the tree bears fruit.")
+        return self
 
 
 class Spot(Model):
@@ -218,7 +235,7 @@ class ActivityIn(Model):
     @model_validator(mode="after")
     def _has_content(self) -> ActivityIn:
         if self.type == "watering" and self.bed_id is None:
-            raise ValueError("Choose the bed you watered.")
+            raise ValueError("Choose the bed or pot you watered.")
         if self.type != "watering" and not (self.title or self.notes):
             raise ValueError("Write something to log.")
         return self
@@ -320,6 +337,7 @@ class Garden:
 
     def __init__(self, db: Database, ha: HAClient, options: dict[str, str]) -> None:
         self.db, self.ha, self.options = db, ha, options
+        db.today = self.today
         self.meta: dict[str, Any] = {}
         self.timezone: tzinfo | None = None  # None means the system time zone
         self.location = ""
@@ -728,7 +746,7 @@ class Garden:
             "harvest": sorted(groups.values(), key=lambda g: g["harvest_from"]),
             "plant_now": [
                 {"id": c["id"], "name": c["name"], "family": c["family"],
-                 "sow": month in c["sow_months"], "transplant": month in c["transplant_months"]}
+                 "sow": month in c["sow_months"], "transplant": month in c["transplant_months"], "is_tree": c["is_tree"]}
                 for c in self.db.list_crops() if month in {*c["sow_months"], *c["transplant_months"]}
             ],
         }
@@ -1122,7 +1140,7 @@ def create_app(db: Database | None = None, ha: HAClient | None = None,
         run = await garden.active_run(bed["water_entity"])
         # A device that can't be reached mustn't lock its bed for good. It is turned off when it returns.
         if run and run["minutes"] and not (run["last_error"] and run["ends_at"] <= utc_iso()):
-            raise Conflict("This bed is being watered. Turn the water off first.")
+            raise Conflict(f"{bed['name']} is being watered. Turn the water off first.")
 
     @app.get("/api/plants")
     def list_plants(bed_id: int | None = None, archived: bool = False) -> list[dict[str, Any]]:

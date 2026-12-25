@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.0
+
+This version upgrades the database, so make a backup when you update. An older version can't open it afterwards.
+
+New
+
+- **Pots.** Select **Add pot** on the Beds page for a round pot, or for a square pot or planter. Spots in a pot are 5 cm apart and counted from the middle. If you change the size of a pot, its plants keep their place around the middle.
+- **Pot sizes.** Every supplied crop has the narrowest pot in which it does well. A pot that is too small gives a warning, but never stops you.
+- **Fruit trees.** Lemon, lime, orange, mandarin, grapefruit, fig, mulberry, apple, peach, nectarine, plum, apricot, avocado, mango, olive and pomegranate, with planting and harvest months for Perth. A tree stays after a harvest and is ready again every year, once it is old enough to bear.
+- You can add your own trees too: choose **Fruit tree** as the type of a crop.
+- The Planner can show fruit trees only.
+
+Changed
+
+- Vegetables and herbs can stand beside a young tree without a warning. The room that a tree needs from them grows as it does.
+
 ## 1.2.0
 
 - Plants can be moved on a touch screen. Select a plant, choose **Move**, then tap its new spot. Or hold the plant for a moment and drag it. Before, only a mouse or a keyboard could move plants.

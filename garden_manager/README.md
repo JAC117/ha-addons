@@ -1,14 +1,14 @@
 # Garden Manager
 
-A Home Assistant app (formerly called an add-on) for planning and running a vegetable garden. It opens in the Home Assistant sidebar and stores everything on your own machine.
+A Home Assistant app (formerly called an add-on) for planning and running a vegetable garden, with beds, pots and fruit trees. It opens in the Home Assistant sidebar and stores everything on your own machine.
 
 - **Dashboard:** feeds that are due, zones that are watering, dry beds, hot days ahead, crops nearly ready to pick, what to plant this month, and one activity log.
-- **Beds:** a to-scale plan of each bed on a 10 cm grid. Click to place a plant or drag to plant a row. To move a plant, drag it, or select it and choose **Move**. On a touch screen, hold it for a moment before you drag. Good and poor neighbours are marked as you go, and so is planting the same family in the same spot too soon. Click an empty spot to see which crops fit there. You can plant one that needs more room too.
+- **Beds and pots:** a to-scale plan of each bed on a 10 cm grid, and of each pot on a 5 cm grid. Click to place a plant or drag to plant a row. To move a plant, drag it, or select it and choose **Move**. On a touch screen, hold it for a moment before you drag. Good and poor neighbours are marked as you go, and so is planting the same family in the same spot too soon. Click an empty spot to see which crops fit there. You can plant one that needs more room too.
 - **Watering:** link beds to `switch`, `valve` or `script` entities, water for a set time, log hand watering, show when a rain sensor says to skip, and see which beds are dry from soil moisture sensors.
 - **Feeding:** repeating schedules with dose rates and a dilution calculator.
-- **Harvest:** what you've picked, added up for each crop, bed and season.
+- **Harvest:** what you've picked, added up for each crop, bed or pot, and season.
 - **Reminders:** a daily message with what there is to do, and a warning on the evening before a hot day.
-- **Planner:** sowing, transplanting and harvest months for 40 crops in Perth, Western Australia. Edit them or add your own.
+- **Planner:** sowing, transplanting and harvest months for 40 crops and 16 fruit trees in Perth, Western Australia. Edit them or add your own.
 
 ## Install
 
@@ -23,8 +23,8 @@ Did you install Garden Manager earlier by copying its folder? Then [your garden 
 
 ### First steps
 
-1. On **Beds**, select **Add bed** and enter its size. Choose a crop from the list, then click the bed to plant it. For something that is already growing, set **Date planted** first.
-2. On **Watering**, select the link button beside a bed to connect its valve, rain sensor or soil moisture sensor. A bed works without any of them.
+1. On **Beds**, select **Add bed** or **Add pot** and enter its size. Choose a crop from the list, then click the plan to plant it. For something that is already growing, set **Date planted** first.
+2. On **Watering**, select the link button beside a bed or pot to connect its valve, rain sensor or soil moisture sensor. It works without any of them.
 3. On **Feeding**, select **Add schedule** for each product you use.
 4. On the dashboard, select **Reminders** to choose what you want to be told, and when.
 
@@ -91,6 +91,14 @@ Select **Reminders** on the dashboard to set them up. Both are off to begin with
 - Suggestions for an empty spot are crops to sow or plant this month. Good neighbours come first. Crops with a poor neighbour, too little sun or the same family before them come next, with the reason.
 - Crops that need more room than there is are listed under **Not enough room**. You can plant them all the same. Only the exact spot of another plant is taken.
 
+## Pots and fruit trees
+
+- Each crop has the narrowest pot in which it does well, for example 40 cm for a tomato. In a smaller pot you can still plant it, but you get a warning. You can change the size with **Edit crop**.
+- To repot, select **Edit pot** and enter the new size. What stood in the middle stays in the middle. Moving a plant to another pot or bed isn't possible.
+- Fruit trees are at the end of the crop list. Set **Date planted** to when the tree went in, so that the app knows when it is old enough to bear. The number of years is for a young, grafted tree.
+- A tree is ready to pick in the same months every year. Logging a harvest never removes it. If a tree of yours is earlier or later, change its harvest months with **Edit crop**.
+- Vegetables and herbs can grow beside a young tree. As the tree grows, they need to stand further away.
+
 ## Data and access
 
 - The database is `/data/garden.db`. Home Assistant backups include it, and the app stops for a few seconds while one is made.
@@ -99,7 +107,7 @@ Select **Reminders** on the dashboard to set them up. Both are off to begin with
 
 ## About the crop data
 
-The months in `app/crops_au_wa.json` were compiled from published Perth planting calendars, which don't always agree, and from general growing guides. Treat them as a starting point and adjust them to your garden. Companion planting is mostly tradition rather than settled science.
+The months in `app/crops_au_wa.json` were compiled from published Perth planting calendars, which don't always agree, and from general growing guides. For fruit trees the variety matters even more: a Navel orange ripens months before a Valencia. Treat them as a starting point and adjust them to your garden. Companion planting is mostly tradition rather than settled science.
 
 `days_to_maturity` counts from sowing seed. For seedlings, Garden Manager takes off the crop's usual seedling age when it estimates a harvest.
 
