@@ -41,6 +41,7 @@ import { removeSampleData } from './utils/sampleData';
 import { mergeUsersThreeWay, withoutLostWrites } from './utils/syncMerge';
 import {
   decideRemoteReconcile,
+  isRestoringServerRecovery,
   type RemoteReconcileAction,
   type RemoteSnapshot,
 } from './utils/syncReconcile';
@@ -112,6 +113,7 @@ export function App() {
   const lastSyncedUsersJsonRef = useRef('');
   const syncInFlightRef = useRef(false);
   const syncPendingRef = useRef(false);
+  const clearRecoveryOnSaveRef = useRef(false);
 
   useEffect(() => {
     usersRef.current = state.users;
@@ -200,6 +202,7 @@ export function App() {
 
   const applyRemoteUsers = React.useCallback(
     (remoteUsers: UserProfile[], revision: number, meta: RemoteStateMeta = {}) => {
+      clearRecoveryOnSaveRef.current = false;
       markSynced(revision, JSON.stringify(remoteUsers), meta);
       setState((prev) => ({
         ...prev,
@@ -278,7 +281,7 @@ export function App() {
       while (remoteEnabledRef.current) {
         const snapshotUsers = usersRef.current;
         const snapshotJson = JSON.stringify(snapshotUsers);
-        if (snapshotJson === lastSyncedUsersJsonRef.current) {
+        if (snapshotJson === lastSyncedUsersJsonRef.current && !clearRecoveryOnSaveRef.current) {
           syncPendingRef.current = false;
           setSyncFailures(0);
           break;
@@ -288,10 +291,12 @@ export function App() {
         const result = await saveRemoteUsers(
           snapshotUsers,
           remoteRevisionRef.current,
-          remoteMetaRef.current.updatedAt
+          remoteMetaRef.current.updatedAt,
+          { clearRecovery: clearRecoveryOnSaveRef.current }
         );
 
         if (result.status === 'ok') {
+          clearRecoveryOnSaveRef.current = false;
           markSynced(result.revision, snapshotJson, result.meta);
           setSyncFailures(0);
           if (!syncPendingRef.current && JSON.stringify(usersRef.current) === snapshotJson) {
@@ -302,18 +307,24 @@ export function App() {
           // device's changes on top of the server's copy instead of discarding them, then save.
           conflictRetries += 1;
           const usersJson = lastSyncedUsersJsonRef.current;
-          const action = usersJson
+          const conflictBase = usersJson
+            ? {
+                revision: remoteRevisionRef.current,
+                usersJson,
+                storeId: remoteMetaRef.current.storeId,
+                serverUpdatedAt: remoteMetaRef.current.updatedAt,
+              }
+            : null;
+          const action = conflictBase
             ? decideRemoteReconcile({
-                base: {
-                  revision: remoteRevisionRef.current,
-                  usersJson,
-                  storeId: remoteMetaRef.current.storeId,
-                  serverUpdatedAt: remoteMetaRef.current.updatedAt,
-                },
+                base: conflictBase,
                 localUsers: usersRef.current,
                 remote: result,
               })
             : 'merge';
+          if (isRestoringServerRecovery(conflictBase, result)) {
+            clearRecoveryOnSaveRef.current = true;
+          }
           // There are unsent changes here by definition, so never just take the server's copy
           rebaseOntoRemote(action === 'adopt' ? 'merge' : action, usersJson, result);
           if (conflictRetries >= MAX_CONFLICT_RETRIES) {
@@ -340,6 +351,9 @@ export function App() {
         applyRemoteUsers(remote.users, remote.revision, remote.meta);
         setSyncFailures(0);
       } else {
+        if (isRestoringServerRecovery(base, remote)) {
+          clearRecoveryOnSaveRef.current = true;
+        }
         rebaseOntoRemote(action, base?.usersJson ?? '', remote);
         void flushRemoteSave();
       }
@@ -592,30 +606,57 @@ export function App() {
                 timestamp: nowIso,
               })
             : null;
-        // Keep the active vial's record in step with corrections made in the protocol form
+        // Keep the active vial's record and linked fridge item in step with corrections made in the protocol form
+        const nameChanged = existing.name !== updatedProtocol.name;
         const vialChanged =
           existing.vialQuantityMg !== updatedProtocol.vialQuantityMg ||
           existing.bacWaterMl !== updatedProtocol.bacWaterMl ||
           existing.reconstitutedDate !== updatedProtocol.reconstitutedDate;
         const vialHistory =
-          vialChanged && updatedProtocol.activeVialId
+          (vialChanged || nameChanged) && updatedProtocol.activeVialId
             ? u.vialHistory.map((v) =>
                 v.id === updatedProtocol.activeVialId && !v.endedAt
                   ? {
                       ...v,
                       protocolName: updatedProtocol.name,
-                      vialQuantityMg: updatedProtocol.vialQuantityMg,
-                      bacWaterMl: updatedProtocol.bacWaterMl,
-                      concentrationMgPerMl:
-                        updatedProtocol.vialQuantityMg / updatedProtocol.bacWaterMl,
-                      reconstitutedDate: updatedProtocol.reconstitutedDate,
+                      ...(vialChanged
+                        ? {
+                            vialQuantityMg: updatedProtocol.vialQuantityMg,
+                            bacWaterMl: updatedProtocol.bacWaterMl,
+                            concentrationMgPerMl:
+                              updatedProtocol.vialQuantityMg / updatedProtocol.bacWaterMl,
+                            reconstitutedDate: updatedProtocol.reconstitutedDate,
+                          }
+                        : {}),
                     }
                   : v
               )
             : u.vialHistory;
+        const inventory =
+          (vialChanged || nameChanged) && updatedProtocol.activeInventoryItemId
+            ? u.inventory.map((it) =>
+                it.id === updatedProtocol.activeInventoryItemId &&
+                (!it.status || it.status === 'active')
+                  ? {
+                      ...it,
+                      name: updatedProtocol.name,
+                      ...(vialChanged
+                        ? {
+                            strengthAmount: updatedProtocol.vialQuantityMg,
+                            strengthUnit: 'mg' as const,
+                            bacWaterMl: updatedProtocol.bacWaterMl,
+                            reconstitutedDate: updatedProtocol.reconstitutedDate,
+                          }
+                        : {}),
+                      updatedAt: nowIso,
+                    }
+                  : it
+              )
+            : u.inventory;
         return {
           ...u,
           protocols: u.protocols.map((p) => (p.id === input.id ? updatedProtocol : p)),
+          inventory,
           vialHistory,
           protocolHistory: event ? [event, ...u.protocolHistory] : u.protocolHistory,
         };
@@ -826,6 +867,7 @@ export function App() {
       };
 
       if (proto) {
+        const todayKey = toLocalDateKey(new Date());
         if (payload.previousVialAction === 'finish') {
           const oldFridgeId = proto.activeInventoryItemId;
           const nextOldStatus: InventoryItemStatus =
@@ -846,9 +888,22 @@ export function App() {
               ? v.id === proto.activeVialId
               : v.protocolId === proto.id && !v.endedAt;
             if (!isActiveForProto || v.endedAt) return v;
+            // When recording a replacement mixed on an earlier day, end the previous vial on that
+            // day so Vial History doesn't over-count its age past when it was replaced.
+            let endedAt = nowIso;
+            if (payload.reconstitutedDate < todayKey) {
+              const endDateKey =
+                payload.reconstitutedDate < v.reconstitutedDate
+                  ? v.reconstitutedDate
+                  : payload.reconstitutedDate;
+              const endDate = new Date(`${endDateKey}T12:00:00`);
+              if (!Number.isNaN(endDate.getTime())) {
+                endedAt = endDate.toISOString();
+              }
+            }
             return {
               ...v,
-              endedAt: nowIso,
+              endedAt,
               endReason: payload.previousVialEndReason,
             };
           });
@@ -868,7 +923,7 @@ export function App() {
         // this new vial, not the one they were stamped with. Doses on the mixing day itself
         // stay with the old vial, since they may have been drawn before mixing.
         let movedMg = 0;
-        if (payload.reconstitutedDate < toLocalDateKey(new Date())) {
+        if (payload.reconstitutedDate < todayKey) {
           nextLogs = u.logs.map((l) => {
             if (l.protocolId !== proto.id) return l;
             const doseDate = new Date(l.timestamp);

@@ -1,6 +1,7 @@
 import type { DoseAdjustment, InjectionZoneId, InventoryItem, Protocol, UserProfile } from '../types';
 import { toMg, withComputedDraw } from './calculations';
 import { sameData } from './equality';
+import { toLocalDateKey } from './schedule';
 
 /**
  * Three-way merge used when a save to the Home Assistant add-on is rejected with a
@@ -184,7 +185,7 @@ function reconcileConcurrentVialResets(
   const localProtocols = byId(l.protocols);
   const remoteProtocols = byId(r.protocols);
 
-  let { logs, protocols, vialHistory } = merged;
+  let { logs, protocols, vialHistory, inventory } = merged;
   for (const p of merged.protocols) {
     const bp = baseProtocols.get(p.id);
     const lp = localProtocols.get(p.id);
@@ -195,7 +196,12 @@ function reconcileConcurrentVialResets(
     if (!localNew || !remoteNew || lp.activeVialId === rp.activeVialId) continue;
 
     const winnerId = p.activeVialId;
-    const loserId = winnerId === lp.activeVialId ? rp.activeVialId! : lp.activeVialId!;
+    const loserProto = winnerId === lp.activeVialId ? rp : lp;
+    const loserId = loserProto.activeVialId!;
+    const loserVialRecord = vialHistory.find((v) => v.id === loserId);
+    const loserFridgeItemId =
+      loserVialRecord?.fridgeInventoryItemId ?? loserProto.activeInventoryItemId;
+    const endedAt = p.reconstitutedAt ?? new Date().toISOString();
     let movedMg = 0;
     logs = logs.map((log) => {
       if (log.vialId !== loserId) return log;
@@ -217,11 +223,22 @@ function reconcileConcurrentVialResets(
     }
     vialHistory = vialHistory.map((v) =>
       v.id === loserId && !v.endedAt
-        ? { ...v, endedAt: p.reconstitutedAt ?? new Date().toISOString(), endReason: 'replaced' }
+        ? { ...v, endedAt, endReason: 'replaced' }
         : v
     );
+    if (
+      loserFridgeItemId &&
+      loserFridgeItemId !== p.activeInventoryItemId &&
+      loserFridgeItemId !== bp.activeInventoryItemId
+    ) {
+      inventory = inventory.map((it) =>
+        it.id === loserFridgeItemId && (!it.status || it.status === 'active')
+          ? { ...it, status: 'finished', updatedAt: endedAt }
+          : it
+      );
+    }
   }
-  return { ...merged, logs, protocols, vialHistory };
+  return { ...merged, logs, protocols, vialHistory, inventory };
 }
 
 function mergeUser(b: UserProfile, l: UserProfile, r: UserProfile): UserProfile {
@@ -262,8 +279,8 @@ function mergeUser(b: UserProfile, l: UserProfile, r: UserProfile): UserProfile 
 /**
  * A merge base for when the add-on lost its latest writes (it fell back to its backup file) and
  * other devices have saved since. Leaves out everything the server no longer has, so what this
- * device still holds counts as added here instead of deleted there. Fields of entries the
- * server does have (such as a vial's remaining amount) still follow the server's copy.
+ * device still holds counts as added here instead of deleted there, and adds back the mg of any
+ * lost doses onto the base protocol so three-way merge deducts them from the server's vial too.
  */
 export function withoutLostWrites(base: UserProfile[], remote: UserProfile[]): UserProfile[] {
   const remoteById = new Map(remote.map((u) => [u.id, u]));
@@ -274,10 +291,36 @@ export function withoutLostWrites(base: UserProfile[], remote: UserProfile[]): U
   return base.flatMap((u) => {
     const r = remoteById.get(u.id);
     if (!r) return [];
+    const remoteLogIds = new Set(r.logs.map((l) => l.id));
+    const lostLogs = u.logs.filter((l) => !remoteLogIds.has(l.id));
+    const baseProtocols = stillThere(u.protocols, r.protocols).map((p) => {
+      let lostMg = 0;
+      for (const log of lostLogs) {
+        if (log.protocolId !== p.id) continue;
+        const belongsToCurrent =
+          log.vialId && p.activeVialId
+            ? log.vialId === p.activeVialId
+            : (() => {
+                const taken = new Date(log.timestamp);
+                return !Number.isNaN(taken.getTime()) && toLocalDateKey(taken) >= p.reconstitutedDate;
+              })();
+        if (belongsToCurrent) {
+          lostMg += toMg(log.doseAmount, log.doseUnit);
+        }
+      }
+      if (lostMg <= 0) return p;
+      return {
+        ...p,
+        remainingMg: Math.min(
+          Math.max(p.vialQuantityMg, 0),
+          Number((p.remainingMg + lostMg).toFixed(6))
+        ),
+      };
+    });
     return [
       {
         ...u,
-        protocols: stillThere(u.protocols, r.protocols),
+        protocols: baseProtocols,
         logs: stillThere(u.logs, r.logs),
         inventory: stillThere(u.inventory, r.inventory),
         doseAdjustments: stillThere(u.doseAdjustments, r.doseAdjustments),

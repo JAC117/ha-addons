@@ -10,7 +10,12 @@ import { sameData } from './equality';
 export function applyFormEdits<T extends object>(opened: T, submitted: Partial<T>, current: T): T {
   const result = { ...current };
   for (const key of Object.keys(submitted) as Array<keyof T>) {
-    if (!sameData(submitted[key], opened[key])) result[key] = submitted[key] as T[keyof T];
+    if (sameData(submitted[key], opened[key])) continue;
+    if (submitted[key] === undefined) {
+      delete result[key];
+    } else {
+      result[key] = submitted[key] as T[keyof T];
+    }
   }
   return result;
 }

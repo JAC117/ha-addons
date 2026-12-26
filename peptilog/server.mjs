@@ -447,6 +447,11 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
+        if (parsed.clearRecovery !== undefined && typeof parsed.clearRecovery !== 'boolean') {
+          sendJson(res, 400, { error: 'Invalid clearRecovery: expected a boolean' });
+          return;
+        }
+
         try {
           const outcome = await enqueueStateWrite(() => {
             const current = readPersistedState();
@@ -462,13 +467,14 @@ const server = http.createServer(async (req, res) => {
 
             const nextRevision = (current ? current.revision : 0) + 1;
             const updatedAt = new Date().toISOString();
+            const keepRecovery = parsed.clearRecovery !== true;
             const record = {
               users: parsed.users,
               revision: nextRevision,
               updatedAt,
               storeId: current?.storeId ?? crypto.randomUUID(),
-              ...(current?.recoveredAt ? { recoveredAt: current.recoveredAt } : {}),
-              ...(current?.recoveredRevision !== undefined
+              ...(keepRecovery && current?.recoveredAt ? { recoveredAt: current.recoveredAt } : {}),
+              ...(keepRecovery && current?.recoveredRevision !== undefined
                 ? { recoveredRevision: current.recoveredRevision }
                 : {}),
             };

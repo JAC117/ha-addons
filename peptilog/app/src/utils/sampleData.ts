@@ -1,4 +1,5 @@
 import type { InventoryItem, UserProfile } from '../types';
+import { toMg } from './calculations';
 import { createSeedData } from './seedData';
 
 /** Ids given by createSeedData. Everything the user adds gets a generated id instead. */
@@ -24,6 +25,8 @@ const STABLE_ITEM_FIELDS = [
  */
 export function removeSampleData(user: UserProfile): UserProfile {
   const logs = user.logs.filter((l) => !isSampleId(l.id));
+  const seedUser = createSeedData().users[0];
+  const seedProtocols = new Map(seedUser.protocols.map((p) => [p.id, p]));
 
   const madeOwnIds = new Set([
     ...logs.map((l) => l.protocolId),
@@ -31,9 +34,24 @@ export function removeSampleData(user: UserProfile): UserProfile {
       .filter((e) => !isSampleId(e.id) && (e.type === 'updated' || e.type === 'vial_reconstituted'))
       .map((e) => e.protocolId),
   ]);
-  const protocols = user.protocols.filter(
-    (p) => !isSampleId(p.id) || (madeOwnIds.has(p.id) && !p.deletedAt)
-  );
+  const protocols = user.protocols
+    .filter((p) => !isSampleId(p.id) || (madeOwnIds.has(p.id) && !p.deletedAt))
+    .map((p) => {
+      // If a kept sample protocol is still on its original sample vial and remainingMg still
+      // reflects the seeded demo depletion (not a custom amount the user typed), remove the demo
+      // depletion too so the protocol card matches Vial History once sample logs are gone.
+      const seedProto = seedProtocols.get(p.id);
+      if (!seedProto || !p.activeVialId || !isSampleId(p.activeVialId)) return p;
+      const realUsedMg = logs
+        .filter((l) => l.protocolId === p.id && l.vialId === p.activeVialId)
+        .reduce((sum, l) => sum + toMg(l.doseAmount, l.doseUnit), 0);
+      const expectedFromSeed = Math.max(0, seedProto.remainingMg - realUsedMg);
+      if (Math.abs(p.remainingMg - expectedFromSeed) > 1e-4) return p;
+      return {
+        ...p,
+        remainingMg: Math.max(0, Number((p.vialQuantityMg - realUsedMg).toFixed(6))),
+      };
+    });
   const keptProtocolIds = new Set(protocols.map((p) => p.id));
   const isRemovedSample = (protocolId: string) =>
     isSampleId(protocolId) && !keptProtocolIds.has(protocolId);
@@ -42,7 +60,7 @@ export function removeSampleData(user: UserProfile): UserProfile {
     ...protocols.map((p) => p.activeVialId),
     ...logs.map((l) => l.vialId),
   ]);
-  const seedItems = new Map(createSeedData().users[0].inventory.map((it) => [it.id, it]));
+  const seedItems = new Map(seedUser.inventory.map((it) => [it.id, it]));
 
   return {
     ...user,

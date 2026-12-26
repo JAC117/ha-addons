@@ -410,13 +410,19 @@ export type SaveRemoteUsersResult =
 export async function saveRemoteUsers(
   users: UserProfile[],
   baseRevision?: number,
-  baseUpdatedAt?: string
+  baseUpdatedAt?: string,
+  options?: { clearRecovery?: boolean }
 ): Promise<SaveRemoteUsersResult> {
   try {
     const res = await fetch('./api/state', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ users, baseRevision, baseUpdatedAt }),
+      body: JSON.stringify({
+        users,
+        baseRevision,
+        baseUpdatedAt,
+        ...(options?.clearRecovery ? { clearRecovery: true } : {}),
+      }),
     });
     const contentType = res.headers.get('content-type') ?? '';
     if (res.status === 409 && contentType.includes('application/json')) {

@@ -36,6 +36,23 @@ export interface RemoteSnapshot {
  * 5. Unsent changes on this device are merged onto the server copy, or pushed when the server
  *    hasn't changed since this device last synced.
  */
+/** Whether this device had already seen writes lost in the server's latest .bak recovery. */
+export function isRestoringServerRecovery(
+  base: SyncBase | null,
+  remote: RemoteSnapshot
+): boolean {
+  if (!base) return false;
+  if (base.storeId && remote.meta.storeId && base.storeId !== remote.meta.storeId) {
+    return false;
+  }
+  const { recoveredAt, recoveredRevision } = remote.meta;
+  if (!recoveredAt) return false;
+  if (base.serverUpdatedAt && recoveredAt <= base.serverUpdatedAt) return false;
+  // Recoveries made by 2.5.1 and 2.5.2 didn't note the revision they went back to
+  const wentBackTo = recoveredRevision ?? remote.revision;
+  return base.revision > wentBackTo;
+}
+
 export function decideRemoteReconcile(params: {
   base: SyncBase | null;
   localUsers: UserProfile[];
@@ -53,14 +70,9 @@ export function decideRemoteReconcile(params: {
   );
   if (differentStore) return 'adopt';
 
-  const { recoveredAt, recoveredRevision } = remote.meta;
-  const recoveredSinceLastSync = Boolean(
-    recoveredAt && (!base.serverUpdatedAt || recoveredAt > base.serverUpdatedAt)
-  );
-  if (recoveredSinceLastSync) {
-    // Recoveries made by 2.5.1 and 2.5.2 didn't note the revision they went back to
-    const wentBackTo = recoveredRevision ?? remote.revision;
-    if (base.revision > wentBackTo) return remote.revision > wentBackTo ? 'recover' : 'push';
+  if (isRestoringServerRecovery(base, remote)) {
+    const wentBackTo = remote.meta.recoveredRevision ?? remote.revision;
+    return remote.revision > wentBackTo ? 'recover' : 'push';
   }
 
   // Compared field by field: the same data can be stored with its keys in another order

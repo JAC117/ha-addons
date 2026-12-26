@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.4
+
+- **Calculator → Apply to Existing Protocol matches vial size & syringe warning:** auto-selecting storage stock now requires the stock vial's strength to match the calculator's vial size (preventing a 5 mg freezer vial from being silently pulled for a 10 mg mix), and syringe capacity overflow warnings report the active calculator syringe size.
+- **Cleaner vial & Fridge sync:** concurrent **New Vial** resets across two devices now close the losing vial's linked Fridge item in Storage alongside its Vial History record; editing a protocol's name or vial fields updates both the active Vial History record and its linked Fridge item; and recording a backdated new vial ends the previous vial on that replacement date instead of today.
+- **Safer post-recovery sync & sample clearing:** once a device restores lost writes after a `.bak` recovery, the server clears its recovery marker (`clearRecovery`) so stale devices reconnecting later don't resurrect subsequent deletions, and restored lost doses are deducted from the server vial's remaining amount. Clearing Sample Data on a kept sample protocol with untouched demo depletion also reconciles its remaining amount with Vial History, and cleared optional form fields are deleted cleanly.
+
 ## 2.5.3
 
 - **The draw always matches the vial.** When two devices each recorded a new vial, or one changed the dose while the other changed the vial, syncing could keep one vial with the other's size and show the wrong number of units. All of a vial's details now come from the same vial, and the draw is worked out again after every such sync. A new vial from one device is also no longer replaced by a date correction made on another. If you've recorded new vials on more than one device, check that each protocol card shows the vial size you actually mixed.

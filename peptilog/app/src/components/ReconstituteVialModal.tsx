@@ -69,7 +69,7 @@ export const ReconstituteVialModal: React.FC<ReconstituteVialModalProps> = ({
   onConfirm,
 }) => {
   if (!isOpen) return null;
-  const openKey = `${context?.initialProtocolId ?? 'none'}|${context?.initialInventoryItemId ?? 'none'}|${context?.initialValues?.vialQuantityMg ?? ''}|${context?.initialValues?.bacWaterMl ?? ''}`;
+  const openKey = `${context?.initialProtocolId ?? 'none'}|${context?.initialInventoryItemId ?? 'none'}|${context?.initialValues?.vialQuantityMg ?? ''}|${context?.initialValues?.bacWaterMl ?? ''}|${context?.initialValues?.syringeSize ?? ''}`;
   return (
     <ReconstituteVialForm
       key={openKey}
@@ -215,7 +215,15 @@ const ReconstituteVialForm: React.FC<Omit<ReconstituteVialModalProps, 'isOpen'>>
       if (!selectedSourceItem || sourceIsForPreviousProtocol) {
         setSourcePicked(false);
         const candidates = getAvailableLyophilizedVials(inventory, nextProto.name);
-        const match = candidates.find((i) => namesMatchCompound(i.name, nextProto.name));
+        const match = candidates.find((i) => {
+          if (!namesMatchCompound(i.name, nextProto.name)) return false;
+          // When applying Calculator values, only auto-select stock whose vial size matches
+          // the calculator's vial size so a different-strength vial isn't silently pulled
+          if (fromCalculator && calculatorValues?.vialQuantityMg && i.strengthUnit !== 'mL') {
+            return Math.abs(toMg(i.strengthAmount, i.strengthUnit) - calculatorValues.vialQuantityMg) < 1e-4;
+          }
+          return true;
+        });
         if (match && match.strengthUnit !== 'mL') {
           setSourceItemId(match.id);
           if (!fromCalculator) {
@@ -252,11 +260,12 @@ const ReconstituteVialForm: React.FC<Omit<ReconstituteVialModalProps, 'isOpen'>>
   const sourceExpired = sourceExpDaysLeft !== null && sourceExpDaysLeft < 0;
   const sourceExpiringSoon = sourceExpDaysLeft !== null && sourceExpDaysLeft >= 0 && sourceExpDaysLeft <= 28;
 
+  const activeSyringeSize: SyringeSize =
+    (fromCalculator ? calculatorValues?.syringeSize : undefined) ??
+    selectedProtocol?.syringeSize ??
+    0.5;
+
   const calc = useMemo(() => {
-    const syringeSize: SyringeSize =
-      (fromCalculator ? calculatorValues?.syringeSize : undefined) ??
-      selectedProtocol?.syringeSize ??
-      0.5;
     const desiredDose = selectedProtocol?.doseAmount ?? 250;
     const doseUnit = selectedProtocol?.doseUnit ?? 'mcg';
     return calculateReconstitution({
@@ -265,9 +274,9 @@ const ReconstituteVialForm: React.FC<Omit<ReconstituteVialModalProps, 'isOpen'>>
       bacWaterMl: parsedBacMl,
       desiredDose,
       doseUnit,
-      syringeSize,
+      syringeSize: activeSyringeSize,
     });
-  }, [parsedVialMg, parsedBacMl, selectedProtocol, fromCalculator, calculatorValues?.syringeSize]);
+  }, [parsedVialMg, parsedBacMl, selectedProtocol, activeSyringeSize]);
 
   const drawChanged = Boolean(
     selectedProtocol &&
@@ -569,7 +578,7 @@ const ReconstituteVialForm: React.FC<Omit<ReconstituteVialModalProps, 'isOpen'>>
               {selectedProtocol && calc.exceedsSyringe && (
                 <p className="flex items-center gap-1.5 font-medium">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  Exceeds {selectedProtocol.syringeSize.toFixed(1)} mL syringe capacity. Reduce BAC water or adjust syringe size in protocol settings.
+                  Exceeds {activeSyringeSize.toFixed(1)} mL syringe capacity. Reduce BAC water or adjust syringe size in protocol settings.
                 </p>
               )}
             </div>
